@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>大会結果発表 - 勝率ランキング</title>
+    <title>過去の大会結果一覧 - 吉田卓球場用</title>
     <style>
         body {
             font-family: system-ui, -apple-system, sans-serif;
@@ -13,7 +13,7 @@
             background-color: #f7f9fa;
             color: #333;
         }
-        h1, h2 {
+        h1, h2, h3 {
             color: #2c3e50;
             text-align: center;
         }
@@ -23,6 +23,65 @@
             border-radius: 8px;
             box-shadow: 0 2px 4px rgba(0,0,0,0.1);
             margin-bottom: 20px;
+        }
+        .nav-bar {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 20px;
+        }
+        .tournament-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px;
+            border: 1px solid #e1e8ed;
+            border-radius: 6px;
+            margin-bottom: 10px;
+            background: #fdfdfd;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .tournament-meta {
+            flex: 1;
+            min-width: 240px;
+        }
+        .tournament-title {
+            font-weight: bold;
+            font-size: 16px;
+            color: #2c3e50;
+            margin-bottom: 4px;
+        }
+        .tournament-sub {
+            font-size: 13px;
+            color: #7f8c8d;
+        }
+        .btn-group {
+            display: flex;
+            gap: 8px;
+        }
+        button {
+            background-color: #3498db;
+            color: white;
+            border: none;
+            padding: 8px 14px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        button:hover {
+            background-color: #2980b9;
+        }
+        .secondary-btn {
+            background-color: #95a5a6;
+        }
+        .secondary-btn:hover {
+            background-color: #7f8c8d;
+        }
+        .danger-btn {
+            background-color: #e74c3c;
+        }
+        .danger-btn:hover {
+            background-color: #c0392b;
         }
         table {
             width: 100%;
@@ -37,42 +96,6 @@
         th {
             background-color: #f2f2f2;
             font-weight: bold;
-        }
-        .nav-bar {
-            display: flex;
-            justify-content: space-between;
-            margin-bottom: 20px;
-        }
-        button {
-            background-color: #3498db;
-            color: white;
-            border: none;
-            padding: 10px 15px;
-            border-radius: 4px;
-            cursor: pointer;
-            font-size: 14px;
-        }
-        button:hover {
-            background-color: #2980b9;
-        }
-        .secondary-btn {
-            background-color: #95a5a6;
-        }
-        .secondary-btn:hover {
-            background-color: #7f8c8d;
-        }
-        .share-btn {
-            background-color: #06c755; /* LINEグリーン */
-            color: white;
-            font-size: 16px;
-            font-weight: bold;
-            padding: 14px 20px;
-            width: 100%;
-            border-radius: 6px;
-            box-shadow: 0 2px 5px rgba(0,0,0,0.12);
-        }
-        .share-btn:hover {
-            background-color: #05b34c;
         }
         .podium-1 { background-color: #fff9db !important; font-weight: bold; }
         .podium-2 { background-color: #f1f3f5 !important; }
@@ -92,21 +115,129 @@
             margin-bottom: 15px;
             font-weight: bold;
         }
+        /* ラウンド詳細表示用スタイル */
+        .round-block {
+            margin-top: 22px;
+            border: 1px solid #dce4ec;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        .round-block-header {
+            background: #34495e;
+            color: #fff;
+            padding: 10px 16px;
+            font-weight: bold;
+            font-size: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .round-matches-list {
+            padding: 12px;
+            background: #fcfdfd;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .history-match-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: #fff;
+            border: 1px solid #e1e8ed;
+            border-radius: 6px;
+            padding: 10px 14px;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .history-match-row.bye-row {
+            background: #eefdf0;
+            border-color: #c3e6cb;
+        }
+        .court-tag {
+            background: #ecf0f1;
+            color: #2c3e50;
+            font-size: 12px;
+            font-weight: bold;
+            padding: 3px 8px;
+            border-radius: 4px;
+            min-width: 64px;
+            text-align: center;
+        }
+        .matchup-center {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            flex: 1;
+            min-width: 260px;
+            font-size: 15px;
+        }
+        .p-name {
+            flex: 1;
+        }
+        .p-name.left {
+            text-align: right;
+        }
+        .p-name.right {
+            text-align: left;
+        }
+        .winner-text {
+            font-weight: bold;
+            color: #1e8449;
+        }
+        .loser-text {
+            color: #666;
+        }
+        .win-pill {
+            display: inline-block;
+            background: #27ae60;
+            color: #fff;
+            font-size: 11px;
+            font-weight: bold;
+            padding: 1px 6px;
+            border-radius: 4px;
+            margin: 0 4px;
+            vertical-align: middle;
+        }
+        .score-pill {
+            background: #2c3e50;
+            color: #fff;
+            font-weight: bold;
+            padding: 3px 10px;
+            border-radius: 4px;
+            font-size: 14px;
+            white-space: nowrap;
+        }
+        .ref-tag {
+            font-size: 12px;
+            color: #7f8c8d;
+            min-width: 110px;
+            text-align: right;
+        }
     </style>
 </head>
 <body>
 
     <div class="nav-bar">
         <button class="secondary-btn" onclick="goTop()">← トップ（選手登録）に戻る</button>
-        <span id="tournamentTitle" style="font-weight: bold; font-size: 18px; align-self: center;">大会結果</span>
     </div>
 
-    <div id="loadingBanner" class="loading-banner">☁️ クラウドから最終結果を読み込み中...</div>
+    <h1>過去の大会結果一覧</h1>
 
-    <h1>🏆 大会結果・勝率ランキング 🏆</h1>
+    <div id="loadingBanner" class="loading-banner">☁️ クラウドから過去の大会データを読み込み中...</div>
 
-    <div class="card" id="resultCard" style="display: none;">
-        <h2 id="subTitle">最終順位・成績一覧</h2>
+    <!-- 終了済み大会の一覧カード -->
+    <div class="card">
+        <h2>完了した大会アーカイブ（チーム共有）</h2>
+        <div id="pastListContainer">
+            <!-- JavaScriptで動的生成 -->
+        </div>
+    </div>
+
+    <!-- 選択した大会の成績詳細カード -->
+    <div class="card" id="detailCard" style="display: none;">
+        <h2 id="detailTitle">大会結果詳細</h2>
         <table>
             <thead>
                 <tr>
@@ -119,87 +250,41 @@
                     <th title="対戦相手全員の合計勝ち数（ソルコフ）">相手勝数</th>
                 </tr>
             </thead>
-            <tbody id="resultTableBody">
-                <!-- JavaScriptで動的挿入 -->
-            </tbody>
+            <tbody id="detailTableBody"></tbody>
         </table>
         <div class="tiebreak-note">
             ※ 順位決定順：① 勝ち数 ＞ ② 得失ゲーム差 ＞ ③ 相手勝数（ソルコフ） ＞ ④ 直接対決の勝敗
         </div>
 
-        <!-- LINE共有用URLコピーボタン -->
-        <div style="margin-top: 25px;">
-            <button id="copyResultUrlBtn" class="share-btn" onclick="copyResultShareUrl()">
-                📋 この結果ページのURLをコピー（LINE共有用）
-            </button>
-        </div>
+        <hr style="border: 0; border-top: 1px solid #eee; margin: 28px 0 20px 0;">
 
-        <div style="margin-top: 15px; display: flex; gap: 15px; flex-wrap: wrap;">
-            <button class="secondary-btn" style="flex: 1;" onclick="goTop()">トップ画面に戻る</button>
-            <button style="flex: 1;" onclick="window.location.href='past_result.html'">過去の大会一覧を見る</button>
-        </div>
+        <!-- 各ラウンドごとの対戦結果詳細 -->
+        <h3 style="margin-bottom: 6px;">📋 ラウンド別 対戦結果詳細（勝敗・スコア）</h3>
+        <div id="roundHistoryContainer"></div>
     </div>
 
     <script>
-        const urlParams = new URLSearchParams(window.location.search);
-        let tournamentId = urlParams.get('id');
-        let tournament = null;
+        let cachedList = [];
 
         window.onload = async function() {
-            const banner = document.getElementById('loadingBanner');
-            try {
-                const res = await fetch('/api/data?t=' + Date.now());
-                if (!res.ok) throw new Error('データの取得に失敗しました');
-                const list = await res.json();
-
-                if (tournamentId) {
-                    tournament = list.find(t => t.id === tournamentId);
-                } else {
-                    const finished = list.filter(t => t.isFinished);
-                    tournament = finished.length > 0 ? finished[finished.length - 1] : list[list.length - 1];
-                    if (tournament) {
-                        tournamentId = tournament.id;
-                        window.history.replaceState(null, '', `?id=${encodeURIComponent(tournamentId)}`);
-                    }
-                }
-
-                if (!tournament) {
-                    alert("大会データが見つかりません。トップ画面に戻ります。");
-                    window.location.href = 'index.html';
-                    return;
-                }
-
-                banner.style.display = 'none';
-                document.getElementById('resultCard').style.display = 'block';
-                if (tournament.name) {
-                    document.getElementById('tournamentTitle').textContent = tournament.name;
-                }
-                renderResultTable();
-            } catch (err) {
-                banner.textContent = '⚠️ データの読み込みに失敗しました: ' + err.message;
-                banner.style.background = '#fadbd8';
-                banner.style.color = '#c0392b';
-            }
+            await renderPastList();
         };
 
-        async function copyResultShareUrl() {
-            if (!tournament || !tournament.id) return;
-            const shareUrl = `${window.location.origin}/result.html?id=${encodeURIComponent(tournament.id)}`;
-            const btn = document.getElementById('copyResultUrlBtn');
-
-            try {
-                await navigator.clipboard.writeText(shareUrl);
-                const originalText = btn.textContent;
-                btn.textContent = '✅ コピーしました！LINE等に貼り付けできます';
-                setTimeout(() => {
-                    btn.textContent = originalText;
-                }, 2500);
-            } catch (err) {
-                prompt("以下のURLをコピーしてLINE等で共有してください:", shareUrl);
-            }
+        async function fetchCloudList() {
+            const res = await fetch('/api/data?t=' + Date.now(), { cache: 'no-store' });
+            if (!res.ok) throw new Error('データの取得に失敗しました');
+            return await res.json();
         }
 
-        // ソルコフ（対戦相手の合計勝ち数）を計算
+        async function saveCloudList(list) {
+            const res = await fetch('/api/data', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(list)
+            });
+            if (!res.ok) throw new Error('データの保存に失敗しました');
+        }
+
         function calculateSolkov(player, allPlayers) {
             const oppIds = player.opponents || [];
             let sum = 0;
@@ -209,14 +294,12 @@
                     sum += (opp.points || 0);
                 }
             });
-            // 不戦勝（BYE）があった場合は、試合数との差分だけ本人の勝ち数を仮想相手分として補正
             const played = player.matchesPlayed || oppIds.length;
             const byeCount = Math.max(0, played - oppIds.length);
             sum += byeCount * (player.points || 0);
             return sum;
         }
 
-        // 直接対決の勝敗判定（playerAが勝っていれば -1、playerBが勝っていれば 1、未対戦なら 0）
         function compareHeadToHead(playerA, playerB, roundHistory) {
             if (!roundHistory || roundHistory.length === 0) return 0;
             let aWins = 0;
@@ -237,7 +320,7 @@
             });
 
             if (aWins !== bWins) {
-                return bWins - aWins; // aWinsが多い場合は負の値を返してAを上位に
+                return bWins - aWins;
             }
             return 0;
         }
@@ -249,31 +332,76 @@
             }));
 
             return playersWithSolkov.sort((a, b) => {
-                // 1. 勝ち数
                 if ((b.points || 0) !== (a.points || 0)) {
                     return (b.points || 0) - (a.points || 0);
                 }
-                // 2. 得失ゲーム差
                 if ((b.gameDiff || 0) !== (a.gameDiff || 0)) {
                     return (b.gameDiff || 0) - (a.gameDiff || 0);
                 }
-                // 3. ソルコフ（相手勝数）
                 if (b.solkov !== a.solkov) {
                     return b.solkov - a.solkov;
                 }
-                // 4. 直接対決の勝敗
                 return compareHeadToHead(a, b, tData.roundHistory);
             });
         }
 
-        function renderResultTable() {
-            const tbody = document.getElementById('resultTableBody');
+        async function renderPastList() {
+            const banner = document.getElementById('loadingBanner');
+            const container = document.getElementById('pastListContainer');
+
+            try {
+                cachedList = await fetchCloudList();
+                banner.style.display = 'none';
+
+                const finishedTournaments = cachedList.filter(t => t && t.isFinished === true).reverse();
+
+                if (finishedTournaments.length === 0) {
+                    container.innerHTML = `<p style="text-align: center; color: #888; padding: 20px 0;">終了した大会の結果はまだ保存されていません。</p>`;
+                    document.getElementById('detailCard').style.display = 'none';
+                    return;
+                }
+
+                let html = "";
+                finishedTournaments.forEach(t => {
+                    const sorted = sortPlayersWithTiebreak(t);
+                    const champion = sorted.length > 0 ? sorted[0].name : "-";
+
+                    html += `
+                        <div class="tournament-item">
+                            <div class="tournament-meta">
+                                <div class="tournament-title">${escapeHtml(t.name)}</div>
+                                <div class="tournament-sub">
+                                    参加人数: ${t.players.length}名 ／ 全 ${t.totalRounds} ラウンド ／ 👑 優勝: <strong>${escapeHtml(champion)}</strong>
+                                </div>
+                            </div>
+                            <div class="btn-group">
+                                <button onclick="showDetail('${t.id}')">結果を見る</button>
+                                <button class="danger-btn" onclick="deletePastTournament('${t.id}')">削除</button>
+                            </div>
+                        </div>
+                    `;
+                });
+
+                container.innerHTML = html;
+            } catch (err) {
+                banner.textContent = '⚠️ データの読み込みに失敗しました: ' + err.message;
+                banner.style.background = '#fadbd8';
+                banner.style.color = '#c0392b';
+            }
+        }
+
+        function showDetail(tournamentId) {
+            const target = cachedList.find(t => t && t.id === tournamentId);
+            if (!target) return;
+
+            document.getElementById('detailTitle').textContent = `🏆 ${target.name} - 最終順位表`;
+            const tbody = document.getElementById('detailTableBody');
             tbody.innerHTML = "";
 
-            const sortedPlayers = sortPlayersWithTiebreak(tournament);
+            const sortedPlayers = sortPlayersWithTiebreak(target);
 
             sortedPlayers.forEach((p, index) => {
-                const played = p.matchesPlayed || tournament.totalRounds || 1;
+                const played = p.matchesPlayed || target.totalRounds || 1;
                 const wins = p.points || 0;
                 const winRate = played > 0 ? (wins / played) * 100 : 0;
 
@@ -296,6 +424,116 @@
                 `;
                 tbody.appendChild(tr);
             });
+
+            renderRoundDetails(target);
+
+            const detailCard = document.getElementById('detailCard');
+            detailCard.style.display = 'block';
+            detailCard.scrollIntoView({ behavior: 'smooth' });
+        }
+
+        // 各ラウンドの対戦結果詳細（誰が誰に何対何で勝ったか）を描画
+        function renderRoundDetails(target) {
+            const container = document.getElementById('roundHistoryContainer');
+            const history = target.roundHistory || [];
+
+            if (history.length === 0) {
+                container.innerHTML = `<p style="text-align: center; color: #888; font-size: 13px; padding: 15px 0;">※ この大会にはラウンド別の対戦履歴データがありません。</p>`;
+                return;
+            }
+
+            const getPlayerName = (playerObjOrId) => {
+                if (!playerObjOrId) return "-";
+                const id = typeof playerObjOrId === 'object' ? playerObjOrId.id : playerObjOrId;
+                const found = (target.players || []).find(p => p.id === id);
+                if (found) return found.name;
+                return typeof playerObjOrId === 'object' && playerObjOrId.name ? playerObjOrId.name : "-";
+            };
+
+            let html = "";
+            history.forEach(record => {
+                const matches = [...(record.matches || [])].sort((a, b) => {
+                    const wA = a.wave || 99;
+                    const wB = b.wave || 99;
+                    if (wA !== wB) return wA - wB;
+                    const cA = typeof a.court === 'number' ? a.court : 99;
+                    const cB = typeof b.court === 'number' ? b.court : 99;
+                    return cA - cB;
+                });
+
+                html += `
+                    <div class="round-block">
+                        <div class="round-block-header">
+                            <span>第 ${record.round} ラウンド</span>
+                            <span style="font-size: 12px; font-weight: normal; opacity: 0.9;">全 ${matches.length} カード</span>
+                        </div>
+                        <div class="round-matches-list">
+                `;
+
+                matches.forEach(m => {
+                    const p1Name = escapeHtml(getPlayerName(m.player1));
+
+                    if (m.result === 'bye') {
+                        html += `
+                            <div class="history-match-row bye-row">
+                                <span class="court-tag" style="background: #27ae60; color: #fff;">不戦勝</span>
+                                <div class="matchup-center">
+                                    <span class="winner-text">${p1Name}</span>
+                                    <span style="color: #27ae60; font-size: 13px; font-weight: bold;">（BYE：1勝扱い）</span>
+                                </div>
+                                <span class="ref-tag">-</span>
+                            </div>
+                        `;
+                    } else {
+                        const p2Name = escapeHtml(getPlayerName(m.player2));
+                        const p1Won = m.result === 'p1_win';
+                        const p2Won = m.result === 'p2_win';
+                        const s1 = m.score1 !== null && m.score1 !== undefined ? m.score1 : '-';
+                        const s2 = m.score2 !== null && m.score2 !== undefined ? m.score2 : '-';
+                        const refName = m.referee ? escapeHtml(getPlayerName(m.referee)) : '未設定';
+
+                        html += `
+                            <div class="history-match-row">
+                                <span class="court-tag">台 ${m.court || '-'}</span>
+                                <div class="matchup-center">
+                                    <div class="p-name left ${p1Won ? 'winner-text' : 'loser-text'}">
+                                        ${p1Won ? '<span class="win-pill">勝</span>' : ''}${p1Name}
+                                    </div>
+                                    <span class="score-pill">${s1} - ${s2}</span>
+                                    <div class="p-name right ${p2Won ? 'winner-text' : 'loser-text'}">
+                                        ${p2Name}${p2Won ? '<span class="win-pill">勝</span>' : ''}
+                                    </div>
+                                </div>
+                                <span class="ref-tag">審判: ${refName}</span>
+                            </div>
+                        `;
+                    }
+                });
+
+                html += `
+                        </div>
+                    </div>
+                `;
+            });
+
+            container.innerHTML = html;
+        }
+
+        async function deletePastTournament(tournamentId) {
+            const target = cachedList.find(t => t && t.id === tournamentId);
+            if (!target) return;
+
+            if (confirm(`「${target.name}」の結果データをクラウドから削除しますか？\n（チーム全員の画面から削除されます）`)) {
+                try {
+                    const latestList = await fetchCloudList();
+                    const updatedList = latestList.filter(t => t && t.id !== tournamentId);
+                    await saveCloudList(updatedList);
+                    document.getElementById('detailCard').style.display = 'none';
+                    await renderPastList();
+                } catch (err) {
+                    alert("削除に失敗しました: " + err.message);
+                }
+            }
         }
 
         function goTop() {
