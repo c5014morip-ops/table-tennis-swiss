@@ -13,7 +13,7 @@
             background-color: #f7f9fa;
             color: #333;
         }
-        h1, h2 {
+        h1, h2, h3 {
             color: #2c3e50;
             text-align: center;
         }
@@ -115,6 +115,106 @@
             margin-bottom: 15px;
             font-weight: bold;
         }
+        /* ラウンド詳細表示用スタイル */
+        .round-block {
+            margin-top: 22px;
+            border: 1px solid #dce4ec;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        .round-block-header {
+            background: #34495e;
+            color: #fff;
+            padding: 10px 16px;
+            font-weight: bold;
+            font-size: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .round-matches-list {
+            padding: 12px;
+            background: #fcfdfd;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .history-match-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: #fff;
+            border: 1px solid #e1e8ed;
+            border-radius: 6px;
+            padding: 10px 14px;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .history-match-row.bye-row {
+            background: #eefdf0;
+            border-color: #c3e6cb;
+        }
+        .court-tag {
+            background: #ecf0f1;
+            color: #2c3e50;
+            font-size: 12px;
+            font-weight: bold;
+            padding: 3px 8px;
+            border-radius: 4px;
+            min-width: 64px;
+            text-align: center;
+        }
+        .matchup-center {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            flex: 1;
+            min-width: 260px;
+            font-size: 15px;
+        }
+        .p-name {
+            flex: 1;
+        }
+        .p-name.left {
+            text-align: right;
+        }
+        .p-name.right {
+            text-align: left;
+        }
+        .winner-text {
+            font-weight: bold;
+            color: #1e8449;
+        }
+        .loser-text {
+            color: #666;
+        }
+        .win-pill {
+            display: inline-block;
+            background: #27ae60;
+            color: #fff;
+            font-size: 11px;
+            font-weight: bold;
+            padding: 1px 6px;
+            border-radius: 4px;
+            margin: 0 4px;
+            vertical-align: middle;
+        }
+        .score-pill {
+            background: #2c3e50;
+            color: #fff;
+            font-weight: bold;
+            padding: 3px 10px;
+            border-radius: 4px;
+            font-size: 14px;
+            white-space: nowrap;
+        }
+        .ref-tag {
+            font-size: 12px;
+            color: #7f8c8d;
+            min-width: 110px;
+            text-align: right;
+        }
     </style>
 </head>
 <body>
@@ -155,6 +255,12 @@
         <div class="tiebreak-note">
             ※ 順位決定順：① 勝ち数 ＞ ② 得失ゲーム差 ＞ ③ 相手勝数（ソルコフ） ＞ ④ 直接対決の勝敗
         </div>
+
+        <hr style="border: 0; border-top: 1px solid #eee; margin: 28px 0 20px 0;">
+
+        <!-- 各ラウンドごとの対戦結果詳細 -->
+        <h3 style="margin-bottom: 6px;">📋 ラウンド別 対戦結果詳細（勝敗・スコア）</h3>
+        <div id="roundHistoryContainer"></div>
     </div>
 
     <script>
@@ -165,7 +271,7 @@
         };
 
         async function fetchCloudList() {
-            const res = await fetch('/api/data?t=' + Date.now());
+            const res = await fetch('/api/data?t=' + Date.now(), { cache: 'no-store' });
             if (!res.ok) throw new Error('データの取得に失敗しました');
             return await res.json();
         }
@@ -247,7 +353,7 @@
                 cachedList = await fetchCloudList();
                 banner.style.display = 'none';
 
-                const finishedTournaments = cachedList.filter(t => t.isFinished === true).reverse();
+                const finishedTournaments = cachedList.filter(t => t && t.isFinished === true).reverse();
 
                 if (finishedTournaments.length === 0) {
                     container.innerHTML = `<p style="text-align: center; color: #888; padding: 20px 0;">終了した大会の結果はまだ保存されていません。</p>`;
@@ -285,7 +391,7 @@
         }
 
         function showDetail(tournamentId) {
-            const target = cachedList.find(t => t.id === tournamentId);
+            const target = cachedList.find(t => t && t.id === tournamentId);
             if (!target) return;
 
             document.getElementById('detailTitle').textContent = `🏆 ${target.name} - 最終順位表`;
@@ -319,19 +425,108 @@
                 tbody.appendChild(tr);
             });
 
+            renderRoundDetails(target);
+
             const detailCard = document.getElementById('detailCard');
             detailCard.style.display = 'block';
             detailCard.scrollIntoView({ behavior: 'smooth' });
         }
 
+        // 各ラウンドの対戦結果詳細（誰が誰に何対何で勝ったか）を描画
+        function renderRoundDetails(target) {
+            const container = document.getElementById('roundHistoryContainer');
+            const history = target.roundHistory || [];
+
+            if (history.length === 0) {
+                container.innerHTML = `<p style="text-align: center; color: #888; font-size: 13px; padding: 15px 0;">※ この大会にはラウンド別の対戦履歴データがありません。</p>`;
+                return;
+            }
+
+            const getPlayerName = (playerObjOrId) => {
+                if (!playerObjOrId) return "-";
+                const id = typeof playerObjOrId === 'object' ? playerObjOrId.id : playerObjOrId;
+                const found = (target.players || []).find(p => p.id === id);
+                if (found) return found.name;
+                return typeof playerObjOrId === 'object' && playerObjOrId.name ? playerObjOrId.name : "-";
+            };
+
+            let html = "";
+            history.forEach(record => {
+                const matches = [...(record.matches || [])].sort((a, b) => {
+                    const wA = a.wave || 99;
+                    const wB = b.wave || 99;
+                    if (wA !== wB) return wA - wB;
+                    const cA = typeof a.court === 'number' ? a.court : 99;
+                    const cB = typeof b.court === 'number' ? b.court : 99;
+                    return cA - cB;
+                });
+
+                html += `
+                    <div class="round-block">
+                        <div class="round-block-header">
+                            <span>第 ${record.round} ラウンド</span>
+                            <span style="font-size: 12px; font-weight: normal; opacity: 0.9;">全 ${matches.length} カード</span>
+                        </div>
+                        <div class="round-matches-list">
+                `;
+
+                matches.forEach(m => {
+                    const p1Name = escapeHtml(getPlayerName(m.player1));
+
+                    if (m.result === 'bye') {
+                        html += `
+                            <div class="history-match-row bye-row">
+                                <span class="court-tag" style="background: #27ae60; color: #fff;">不戦勝</span>
+                                <div class="matchup-center">
+                                    <span class="winner-text">${p1Name}</span>
+                                    <span style="color: #27ae60; font-size: 13px; font-weight: bold;">（BYE：1勝扱い）</span>
+                                </div>
+                                <span class="ref-tag">-</span>
+                            </div>
+                        `;
+                    } else {
+                        const p2Name = escapeHtml(getPlayerName(m.player2));
+                        const p1Won = m.result === 'p1_win';
+                        const p2Won = m.result === 'p2_win';
+                        const s1 = m.score1 !== null && m.score1 !== undefined ? m.score1 : '-';
+                        const s2 = m.score2 !== null && m.score2 !== undefined ? m.score2 : '-';
+                        const refName = m.referee ? escapeHtml(getPlayerName(m.referee)) : '未設定';
+
+                        html += `
+                            <div class="history-match-row">
+                                <span class="court-tag">台 ${m.court || '-'}</span>
+                                <div class="matchup-center">
+                                    <div class="p-name left ${p1Won ? 'winner-text' : 'loser-text'}">
+                                        ${p1Won ? '<span class="win-pill">勝</span>' : ''}${p1Name}
+                                    </div>
+                                    <span class="score-pill">${s1} - ${s2}</span>
+                                    <div class="p-name right ${p2Won ? 'winner-text' : 'loser-text'}">
+                                        ${p2Name}${p2Won ? '<span class="win-pill">勝</span>' : ''}
+                                    </div>
+                                </div>
+                                <span class="ref-tag">審判: ${refName}</span>
+                            </div>
+                        `;
+                    }
+                });
+
+                html += `
+                        </div>
+                    </div>
+                `;
+            });
+
+            container.innerHTML = html;
+        }
+
         async function deletePastTournament(tournamentId) {
-            const target = cachedList.find(t => t.id === tournamentId);
+            const target = cachedList.find(t => t && t.id === tournamentId);
             if (!target) return;
 
             if (confirm(`「${target.name}」の結果データをクラウドから削除しますか？\n（チーム全員の画面から削除されます）`)) {
                 try {
                     const latestList = await fetchCloudList();
-                    const updatedList = latestList.filter(t => t.id !== tournamentId);
+                    const updatedList = latestList.filter(t => t && t.id !== tournamentId);
                     await saveCloudList(updatedList);
                     document.getElementById('detailCard').style.display = 'none';
                     await renderPastList();
