@@ -176,6 +176,32 @@
             margin-bottom: 15px;
             font-weight: bold;
         }
+        .sync-status {
+            text-align: center;
+            padding: 8px 12px;
+            border-radius: 6px;
+            margin-bottom: 15px;
+            font-size: 13px;
+            font-weight: bold;
+            background: #eef6f0;
+            color: #1e8449;
+            border: 1px solid #c3e6cb;
+        }
+        .sync-status.pending {
+            background: #fef9e7;
+            color: #b7950b;
+            border-color: #f9e79f;
+        }
+        .sync-status.saving {
+            background: #eaf2f8;
+            color: #2980b9;
+            border-color: #aed6f1;
+        }
+        .sync-status.error {
+            background: #fadbd8;
+            color: #c0392b;
+            border-color: #f5b7b1;
+        }
     </style>
 </head>
 <body>
@@ -190,6 +216,7 @@
     </div>
 
     <div id="loadingBanner" class="loading-banner">☁️ クラウドから対戦データを読み込み中...</div>
+    <div id="syncStatus" class="sync-status" style="display: none;">✅ クラウドと同期済み（スコア入力後5秒で自動保存）</div>
 
     <!-- 過去ラウンド修正パネル（第2ラウンド以降に表示可能） -->
     <div class="history-card" id="historyCard" style="display: none;">
@@ -234,10 +261,20 @@
         let tournament = null;
         let currentMatches = [];
         let editingHistoryMatches = [];
+        let scoreUploadTimer = null;
+        const SCORE_UPLOAD_DELAY_MS = 5000;
 
         window.onload = async function() {
             await loadTournamentFromCloud();
         };
+
+        function setSyncStatus(mode, text) {
+            const el = document.getElementById('syncStatus');
+            if (!el) return;
+            el.style.display = 'block';
+            el.className = 'sync-status' + (mode ? ' ' + mode : '');
+            el.textContent = text;
+        }
 
         async function fetchCloudList() {
             const res = await fetch('/api/data?t=' + Date.now(), { cache: 'no-store' });
@@ -300,7 +337,11 @@
                     if (!p.opponents) p.opponents = [];
                 });
 
-                recalculateAllPlayersFromHistory();
+                if (tournament.currentMatches && tournament.currentMatches.length > 0) {
+                    currentMatches = tournament.currentMatches;
+                }
+
+                recalculatePlayersIncludingCurrentMatches();
 
                 document.getElementById('pageHeading').textContent = `${tournament.name} - 試合結果と審判`;
 
@@ -312,8 +353,7 @@
                     document.getElementById('historyCard').style.display = 'none';
                 }
 
-                if (tournament.currentMatches && tournament.currentMatches.length > 0) {
-                    currentMatches = tournament.currentMatches;
+                if (currentMatches.length > 0) {
                     renderMatches();
                 } else if (tournament.currentRound === 1 && !tournament.round1Generated) {
                     generateFirstRoundPairings();
@@ -328,6 +368,7 @@
 
                 banner.style.display = 'none';
                 document.getElementById('matchesCard').style.display = 'block';
+                setSyncStatus('', '✅ クラウドと同期済み（スコア入力後5秒で自動保存）');
             } catch (err) {
                 banner.textContent = '⚠️ データの読み込みに失敗しました: ' + err.message;
                 banner.style.background = '#fadbd8';
@@ -336,6 +377,10 @@
         }
 
         async function refreshFromCloud() {
+            if (scoreUploadTimer) {
+                clearTimeout(scoreUploadTimer);
+                scoreUploadTimer = null;
+            }
             await loadTournamentFromCloud();
         }
 
@@ -349,6 +394,27 @@
                 latestList.push(tournament);
             }
             await saveCloudList(latestList);
+        }
+
+        // スコア入力後5秒待ってからクラウドにアップロード（デバウンス）
+        function scheduleScoreUpload() {
+            if (scoreUploadTimer) {
+                clearTimeout(scoreUploadTimer);
+            }
+            setSyncStatus('pending', '⏳ 入力を検知しました。5秒後にクラウドへ自動アップロードします...');
+
+            scoreUploadTimer = setTimeout(async () => {
+                scoreUploadTimer = null;
+                setSyncStatus('saving', '☁️ クラウドにスコアと成績をアップロード中...');
+                try {
+                    recalculatePlayersIncludingCurrentMatches();
+                    await saveTournamentData();
+                    setSyncStatus('', '✅ クラウドに自動保存しました');
+                } catch (err) {
+                    console.error("自動保存エラー:", err);
+                    setSyncStatus('error', '⚠️ クラウド保存に失敗しました: ' + err.message);
+                }
+            }, SCORE_UPLOAD_DELAY_MS);
         }
 
         function toggleHistoryPanel() {
@@ -482,11 +548,11 @@
             const histIdx = parseInt(document.getElementById('historyRoundSelect').value, 10);
             tournament.roundHistory[histIdx].matches = editingHistoryMatches;
 
-            recalculateAllPlayersFromHistory();
-
             if (regenerateCurrentRound) {
+                recalculateAllPlayersFromHistory();
                 generateSwissPairings();
             } else {
+                recalculatePlayersIncludingCurrentMatches();
                 currentMatches.forEach(m => {
                     const p1Latest = tournament.players.find(p => p.id === m.player1.id);
                     if (p1Latest) m.player1 = { ...p1Latest };
@@ -501,12 +567,56 @@
             try {
                 await saveTournamentData();
                 document.getElementById('historyCard').style.display = 'none';
+                setSyncStatus('', '✅ 過去ラウンドの修正をクラウドに保存しました');
                 alert("過去ラウンドの結果を修正し、全選手の成績を再計算しました！");
             } catch (err) {
                 alert("修正の保存に失敗しました: " + err.message);
             }
         }
 
+        function applyMatchToPlayers(m, countOpponents) {
+            if (m.referee) {
+                const refPlayer = tournament.players.find(p => p.id === m.referee);
+                if (refPlayer) {
+                    refPlayer.refereeCount += 1;
+                }
+            }
+
+            const p1 = tournament.players.find(p => p.id === m.player1.id);
+            if (!p1) return;
+
+            if (m.result === 'bye') {
+                p1.points += 1;
+                p1.gameDiff += 3;
+                p1.matchesPlayed += 1;
+                p1.hadBye = true;
+            } else if (m.result === 'p1_win' || m.result === 'p2_win') {
+                if (!m.player2) return;
+                const p2 = tournament.players.find(p => p.id === m.player2.id);
+                if (!p2) return;
+
+                if (countOpponents) {
+                    p1.opponents.push(p2.id);
+                    p2.opponents.push(p1.id);
+                }
+
+                if (m.score1 !== null && m.score2 !== null) {
+                    p1.gameDiff += (m.score1 - m.score2);
+                    p2.gameDiff += (m.score2 - m.score1);
+                }
+
+                p1.matchesPlayed += 1;
+                p2.matchesPlayed += 1;
+
+                if (m.result === 'p1_win') {
+                    p1.points += 1;
+                } else if (m.result === 'p2_win') {
+                    p2.points += 1;
+                }
+            }
+        }
+
+        // 確定済み履歴（roundHistory）のみから集計（次のラウンドのペアリング用）
         function recalculateAllPlayersFromHistory() {
             tournament.players.forEach(p => {
                 p.points = 0;
@@ -518,42 +628,18 @@
             });
 
             tournament.roundHistory.forEach(record => {
-                record.matches.forEach(m => {
-                    if (m.referee) {
-                        const refPlayer = tournament.players.find(p => p.id === m.referee);
-                        if (refPlayer) {
-                            refPlayer.refereeCount += 1;
-                        }
-                    }
+                record.matches.forEach(m => applyMatchToPlayers(m, true));
+            });
+        }
 
-                    const p1 = tournament.players.find(p => p.id === m.player1.id);
-                    if (!p1) return;
+        // 確定済み履歴 ＋ 現在ラウンドで入力済みの有効スコアを合算して成績を更新
+        function recalculatePlayersIncludingCurrentMatches() {
+            recalculateAllPlayersFromHistory();
 
-                    if (m.result === 'bye') {
-                        p1.points += 1;
-                        p1.gameDiff += 3;
-                        p1.matchesPlayed += 1;
-                        p1.hadBye = true;
-                    } else {
-                        const p2 = tournament.players.find(p => p.id === m.player2.id);
-                        if (!p2) return;
-
-                        p1.opponents.push(p2.id);
-                        p2.opponents.push(p1.id);
-
-                        p1.gameDiff += (m.score1 - m.score2);
-                        p2.gameDiff += (m.score2 - m.score1);
-
-                        p1.matchesPlayed += 1;
-                        p2.matchesPlayed += 1;
-
-                        if (m.result === 'p1_win') {
-                            p1.points += 1;
-                        } else if (m.result === 'p2_win') {
-                            p2.points += 1;
-                        }
-                    }
-                });
+            currentMatches.forEach(m => {
+                if (m.result === 'bye' || m.result === 'p1_win' || m.result === 'p2_win') {
+                    applyMatchToPlayers(m, false);
+                }
             });
         }
 
@@ -591,6 +677,7 @@
 
             assignCourtsAndReferees(matchPairs, restingPlayers);
             currentMatches = matchPairs;
+            recalculatePlayersIncludingCurrentMatches();
             renderMatches();
         }
 
@@ -657,10 +744,10 @@
 
             assignCourtsAndReferees(matchPairs, restingPlayers);
             currentMatches = matchPairs;
+            recalculatePlayersIncludingCurrentMatches();
             renderMatches();
         }
 
-        // 累積審判回数が最も少ない人を優先して公平に割り当て
         function assignCourtsAndReferees(matches, restingPlayers) {
             const courtCount = tournament.courtCount || 3;
             let realMatches = matches.filter(m => m.result !== 'bye');
@@ -684,7 +771,6 @@
                 m.wave = 0;
             });
 
-            // 現在のラウンド内で割り当てた仮の審判回数をトラッキング
             const tempRefCounts = {};
             tournament.players.forEach(p => {
                 tempRefCounts[p.id] = p.refereeCount || 0;
@@ -700,7 +786,6 @@
                     activePlayerIds.add(m.player2.id);
                 });
 
-                // このグループで試合をしていない選手を優先候補にする
                 let idlePlayers = tournament.players.filter(p => !activePlayerIds.has(p.id));
                 if (idlePlayers.length === 0) {
                     idlePlayers = [...tournament.players];
@@ -714,7 +799,6 @@
                         ? candidates
                         : tournament.players.filter(p => p.id !== match.player1.id && p.id !== match.player2.id);
 
-                    // 審判回数が少ない順（同数ならランダムで分散）に並び替え
                     const sortedPool = [...pool].sort((a, b) => {
                         const countA = tempRefCounts[a.id] || 0;
                         const countB = tempRefCounts[b.id] || 0;
@@ -819,7 +903,7 @@
             container.innerHTML = html;
         }
 
-        async function updateScore(index) {
+        function updateScore(index) {
             const s1Val = document.getElementById(`score1_${index}`).value;
             const s2Val = document.getElementById(`score2_${index}`).value;
 
@@ -852,11 +936,9 @@
                 badge2.style.display = 'none';
             }
 
-            try {
-                await saveTournamentData();
-            } catch (e) {
-                console.error("スコア途中保存エラー:", e);
-            }
+            // 入力済みの有効スコアを即時で成績に反映し、5秒後にクラウドへアップロード
+            recalculatePlayersIncludingCurrentMatches();
+            scheduleScoreUpload();
         }
 
         async function updateReferee(index) {
@@ -882,9 +964,16 @@
                 }
             }
 
+            // 5秒待機タイマーがあればキャンセルして即座に確定保存へ進む
+            if (scoreUploadTimer) {
+                clearTimeout(scoreUploadTimer);
+                scoreUploadTimer = null;
+            }
+
             const btn = document.getElementById('nextRoundBtn');
             btn.disabled = true;
             btn.textContent = "☁️ クラウドに結果を保存中...";
+            setSyncStatus('saving', '☁️ ラウンド結果をクラウドに確定保存中...');
 
             try {
                 if (!tournament.roundHistory) tournament.roundHistory = [];
@@ -906,9 +995,11 @@
                     generateSwissPairings();
                     await saveTournamentData();
                     document.getElementById('toggleHistoryBtn').style.display = 'inline-block';
+                    setSyncStatus('', '✅ クラウドと同期済み（スコア入力後5秒で自動保存）');
                     alert(`第 ${tournament.currentRound - 1} ラウンドの結果をクラウドに保存しました。第 ${tournament.currentRound} ラウンドの対戦カードを表示します。`);
                 }
             } catch (err) {
+                setSyncStatus('error', '⚠️ 保存に失敗しました: ' + err.message);
                 alert("保存に失敗しました: " + err.message);
             } finally {
                 btn.disabled = false;
