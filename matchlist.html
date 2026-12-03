@@ -36,6 +36,13 @@
             justify-content: space-between;
             align-items: center;
             margin-bottom: 10px;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .header-badges {
+            display: flex;
+            align-items: center;
+            gap: 8px;
         }
         .court-badge {
             background: #34495e;
@@ -53,12 +60,26 @@
             font-size: 12px;
             font-weight: bold;
         }
+        .completed-badge {
+            background: #27ae60;
+            color: white;
+            padding: 3px 9px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: bold;
+        }
         .match-box {
             background: #fdfdfd;
             border: 1px solid #e1e8ed;
             padding: 15px;
             border-radius: 6px;
             margin-bottom: 15px;
+            transition: background-color 0.2s ease, border-color 0.2s ease;
+        }
+        /* 試合結果入力が完了した対戦カードの塗りつぶし */
+        .match-box.completed {
+            background-color: #eafaf1;
+            border: 2px solid #2ecc71;
         }
         .match-main {
             display: flex;
@@ -114,7 +135,7 @@
         .referee-section {
             margin-top: 10px;
             padding-top: 8px;
-            border-top: 1px dashed #e1e8ed;
+            border-top: 1px dashed #d5e8dc;
             font-size: 13px;
             color: #555;
             display: flex;
@@ -271,6 +292,10 @@
             await loadTournamentFromCloud();
             startAutoRefreshLoop();
         };
+
+        function isMatchCompleted(match) {
+            return match && (match.result === 'p1_win' || match.result === 'p2_win' || match.result === 'bye');
+        }
 
         function formatNowTime() {
             const now = new Date();
@@ -537,7 +562,7 @@
             editingHistoryMatches.forEach((match, idx) => {
                 if (match.result === 'bye') {
                     html += `
-                        <div class="match-box" style="background: #eefdf0;">
+                        <div class="match-box completed">
                             <div class="match-main">
                                 <div class="player-side">
                                     <span class="player-name">${escapeHtml(match.player1.name)}</span>
@@ -556,9 +581,10 @@
                     };
                     const p1WinStyle = match.result === 'p1_win' ? 'display: inline-block;' : 'display: none;';
                     const p2WinStyle = match.result === 'p2_win' ? 'display: inline-block;' : 'display: none;';
+                    const doneClass = isMatchCompleted(match) ? 'completed' : '';
 
                     html += `
-                        <div class="match-box">
+                        <div class="match-box ${doneClass}">
                             <div class="match-header">
                                 <span class="court-badge">卓球台（コート） ${match.court || '-'}</span>
                             </div>
@@ -615,6 +641,15 @@
                 editingHistoryMatches[idx].result = null;
                 badge1.style.display = 'none';
                 badge2.style.display = 'none';
+            }
+
+            const boxEl = document.getElementById(`h_score1_${idx}`)?.closest('.match-box');
+            if (boxEl) {
+                if (isMatchCompleted(editingHistoryMatches[idx])) {
+                    boxEl.classList.add('completed');
+                } else {
+                    boxEl.classList.remove('completed');
+                }
             }
         }
 
@@ -919,9 +954,12 @@
 
                 if (match.result === 'bye') {
                     html += `
-                        <div class="match-box" style="background: #eefdf0;">
+                        <div class="match-box completed" id="match_box_${originalIndex}">
                             <div class="match-header">
-                                <span class="court-badge" style="background: #27ae60;">不戦勝 (BYE)</span>
+                                <div class="header-badges">
+                                    <span class="court-badge" style="background: #27ae60;">不戦勝 (BYE)</span>
+                                </div>
+                                <span class="completed-badge" id="done_badge_${originalIndex}">✓ 確定</span>
                             </div>
                             <div class="match-main">
                                 <div class="player-side">
@@ -951,14 +989,20 @@
                         refOptions += `<option value="${p.id}" ${isSelected}>${escapeHtml(p.name)} (審判${refCnt}回)</option>`;
                     });
 
+                    const completed = isMatchCompleted(match);
+                    const boxClass = completed ? 'match-box completed' : 'match-box';
+                    const doneStyle = completed ? 'display: inline-block;' : 'display: none;';
                     const p1WinStyle = match.result === 'p1_win' ? 'display: inline-block;' : 'display: none;';
                     const p2WinStyle = match.result === 'p2_win' ? 'display: inline-block;' : 'display: none;';
 
                     html += `
-                        <div class="match-box">
+                        <div class="${boxClass}" id="match_box_${originalIndex}">
                             <div class="match-header">
-                                <span class="court-badge">卓球台（コート） ${match.court}</span>
-                                <span class="wave-badge">第 ${match.wave} グループ</span>
+                                <div class="header-badges">
+                                    <span class="court-badge">卓球台（コート） ${match.court}</span>
+                                    <span class="wave-badge">第 ${match.wave} グループ</span>
+                                </div>
+                                <span class="completed-badge" id="done_badge_${originalIndex}" style="${doneStyle}">✓ 入力完了</span>
                             </div>
                             <div class="match-main">
                                 <div class="player-side">
@@ -998,6 +1042,8 @@
 
             const badge1 = document.getElementById(`badge1_${index}`);
             const badge2 = document.getElementById(`badge2_${index}`);
+            const boxEl = document.getElementById(`match_box_${index}`);
+            const doneBadge = document.getElementById(`done_badge_${index}`);
 
             const s1 = currentMatches[index].score1;
             const s2 = currentMatches[index].score2;
@@ -1020,6 +1066,14 @@
                 currentMatches[index].result = null;
                 badge1.style.display = 'none';
                 badge2.style.display = 'none';
+            }
+
+            if (isMatchCompleted(currentMatches[index])) {
+                if (boxEl) boxEl.classList.add('completed');
+                if (doneBadge) doneBadge.style.display = 'inline-block';
+            } else {
+                if (boxEl) boxEl.classList.remove('completed');
+                if (doneBadge) doneBadge.style.display = 'none';
             }
 
             recalculatePlayersIncludingCurrentMatches();
