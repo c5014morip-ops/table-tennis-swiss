@@ -76,7 +76,6 @@
             margin-bottom: 15px;
             transition: background-color 0.2s ease, border-color 0.2s ease;
         }
-        /* 試合結果入力が完了した対戦カードの塗りつぶし */
         .match-box.completed {
             background-color: #eafaf1;
             border: 2px solid #2ecc71;
@@ -239,7 +238,7 @@
     <div id="loadingBanner" class="loading-banner">☁️ クラウドから対戦データを読み込み中...</div>
     <div id="syncStatus" class="sync-status" style="display: none;">✅ クラウドと同期済み（20秒ごとに自動更新）</div>
 
-    <!-- 過去ラウンド修正パネル（第2ラウンド以降に表示可能） -->
+    <!-- 過去ラウンド修正パネル -->
     <div class="history-card" id="historyCard" style="display: none;">
         <h3 style="color: #d68910; margin-top: 0;">✏️ 確定済みラウンドのスコア修正</h3>
         <p style="font-size: 13px; color: #555; text-align: center; margin-top: 0;">
@@ -267,9 +266,7 @@
     <h1 id="pageHeading">進行順 試合結果と審判の入力</h1>
 
     <div class="card" id="matchesCard" style="display: none;">
-        <div id="matchesContainer">
-            <!-- JavaScriptで動的に生成 -->
-        </div>
+        <div id="matchesContainer"></div>
 
         <div style="margin-top: 25px;">
             <button class="success-btn" id="nextRoundBtn" onclick="saveAndNextRound()">結果を確定して次のラウンドへ</button>
@@ -285,8 +282,10 @@
         let scoreUploadTimer = null;
         let autoRefreshTimer = null;
         let lastSyncedSnapshot = "";
+
         const SCORE_UPLOAD_DELAY_MS = 5000;
         const AUTO_REFRESH_INTERVAL_MS = 20000;
+        const BYE_GAME_DIFF = 0;
 
         window.onload = async function() {
             await loadTournamentFromCloud();
@@ -710,7 +709,7 @@
 
             if (m.result === 'bye') {
                 p1.points += 1;
-                p1.gameDiff += 3;
+                p1.gameDiff += BYE_GAME_DIFF;
                 p1.matchesPlayed += 1;
                 p1.hadBye = true;
             } else if (m.result === 'p1_win' || m.result === 'p2_win') {
@@ -785,8 +784,8 @@
                     matchPairs.push({
                         player1: shuffled[i],
                         player2: null,
-                        score1: 3,
-                        score2: 0,
+                        score1: null,
+                        score2: null,
                         result: 'bye',
                         referee: null,
                         court: 0,
@@ -828,8 +827,8 @@
                 matchPairs.push({
                     player1: byePlayer,
                     player2: null,
-                    score1: 3,
-                    score2: 0,
+                    score1: null,
+                    score2: null,
                     result: 'bye',
                     referee: null,
                     court: 0,
@@ -869,9 +868,41 @@
             renderMatches();
         }
 
+        // 各選手が今ラウンドのどのウェーブに出場するか（0 = BYE/試合なし）を算出
+        function buildPlayerWaveMap(realMatches, byePlayerIds) {
+            const waveMap = {};
+            byePlayerIds.forEach(id => {
+                waveMap[id] = 0;
+            });
+            realMatches.forEach(m => {
+                if (m.player1) waveMap[m.player1.id] = m.wave;
+                if (m.player2) waveMap[m.player2.id] = m.wave;
+            });
+            return waveMap;
+        }
+
+        // 対象ウェーブ（targetWave）の試合に最適な審判優先スコアを返す（小さいほど優先）
+        function getWavePriorityScore(candidateId, targetWave, playerWaveMap, maxWave) {
+            const candWave = playerWaveMap[candidateId];
+
+            // 第1ウェーブの審判：第3ウェーブ以降（>2）＞ BYE（0）＞ 第2ウェーブ（2）＞ その他
+            if (targetWave === 1) {
+                if (candWave !== undefined && candWave >= 3) return 0;
+                if (candWave === 0) return 1;
+                if (candWave === 2) return 2;
+                return 3;
+            }
+
+            // 第2ウェーブ以降の審判：すでに試合が終わっている前のウェーブ（< targetWave）＞ BYE（0）＞ 後のウェーブ
+            if (candWave !== undefined && candWave > 0 && candWave < targetWave) return 0;
+            if (candWave === 0) return 1;
+            return 2;
+        }
+
         function assignCourtsAndReferees(matches, restingPlayers) {
             const courtCount = tournament.courtCount || 3;
             let realMatches = matches.filter(m => m.result !== 'bye');
+            const byePlayerIds = new Set((restingPlayers || []).map(p => p.id));
 
             let courtCounter = 1;
             let waveCounter = 1;
@@ -892,7 +923,9 @@
                 m.wave = 0;
             });
 
+            const playerWaveMap = buildPlayerWaveMap(realMatches, byePlayerIds);
             const tempRefCounts = {};
+            const assignedInThisRound = new Set();
             tournament.players.forEach(p => {
                 tempRefCounts[p.id] = p.refereeCount || 0;
             });
@@ -913,19 +946,35 @@
                 }
 
                 waveMatches.forEach(match => {
-                    const candidates = idlePlayers.filter(
+                    const baseCandidates = idlePlayers.filter(
                         p => p.id !== match.player1.id && p.id !== match.player2.id
                     );
-                    const pool = candidates.length > 0
-                        ? candidates
+                    const pool = baseCandidates.length > 0
+                        ? baseCandidates
                         : tournament.players.filter(p => p.id !== match.player1.id && p.id !== match.player2.id);
 
                     const sortedPool = [...pool].sort((a, b) => {
+                        // 1. 今ラウンドでまだ審判をしていない人を最優先（連投防止）
+                        const usedA = assignedInThisRound.has(a.id) ? 1 : 0;
+                        const usedB = assignedInThisRound.has(b.id) ? 1 : 0;
+                        if (usedA !== usedB) {
+                            return usedA - usedB;
+                        }
+
+                        // 2. ウェーブごとの進行順・台空きを考慮した優先度
+                        const wavePrioA = getWavePriorityScore(a.id, w, playerWaveMap, waveCounter);
+                        const wavePrioB = getWavePriorityScore(b.id, w, playerWaveMap, waveCounter);
+                        if (wavePrioA !== wavePrioB) {
+                            return wavePrioA - wavePrioB;
+                        }
+
+                        // 3. 大会全体の累積審判回数が少ない人を優先
                         const countA = tempRefCounts[a.id] || 0;
                         const countB = tempRefCounts[b.id] || 0;
                         if (countA !== countB) {
                             return countA - countB;
                         }
+
                         return Math.random() - 0.5;
                     });
 
@@ -933,6 +982,7 @@
                     match.referee = chosen ? chosen.id : null;
                     if (chosen) {
                         tempRefCounts[chosen.id] = (tempRefCounts[chosen.id] || 0) + 1;
+                        assignedInThisRound.add(chosen.id);
                     }
                 });
             }
@@ -953,6 +1003,7 @@
                 const originalIndex = currentMatches.indexOf(match);
 
                 if (match.result === 'bye') {
+                    const byeDiffLabel = BYE_GAME_DIFF > 0 ? `・ゲーム差+${BYE_GAME_DIFF}` : `・ゲーム差±0`;
                     html += `
                         <div class="match-box completed" id="match_box_${originalIndex}">
                             <div class="match-header">
@@ -964,7 +1015,7 @@
                             <div class="match-main">
                                 <div class="player-side">
                                     <span class="player-name">${escapeHtml(match.player1.name)} <span class="player-info">(${match.player1.points}勝)</span></span>
-                                    <span style="color: #2ecc71; font-weight: bold;">不戦勝 (自動勝ち)</span>
+                                    <span style="color: #2ecc71; font-weight: bold;">不戦勝 (1勝扱い${byeDiffLabel})</span>
                                 </div>
                                 <span class="vs" style="color: #27ae60;">BYE</span>
                                 <div class="player-side" style="justify-content: flex-end; color: #888;">
