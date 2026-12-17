@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>卓球大会 - 決勝トーナメント（3位決定戦あり）</title>
+    <style>
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f4f7f9;
+            color: #2c3e50;
+        }
+        body.monitor-mode {
+            max-width: 1400px;
+            background-color: #101820;
+            color: #f4f7f9;
+        }
+        h1, h2, h3 {
+            margin-top: 0;
+        }
+        .top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 16px;
+        }
+        .mode-switch {
+            display: inline-flex;
+            border-radius: 8px;
+            overflow: hidden;
+            border: 2px solid #3498db;
+        }
+        .mode-btn {
+            border: none;
+            padding: 8px 14px;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+            background: #fff;
+            color: #2c3e50;
+        }
+        .mode-btn.active {
+            background: #3498db;
+            color: #fff;
+        }
+        button {
+            background-color: #3498db;
+            color: #fff;
+            border: none;
+            padding: 9px 14px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: bold;
+        }
+        button:hover {
+            background-color: #2980b9;
+        }
+        .secondary-btn {
+            background-color: #7f8c8d;
+        }
+        .secondary-btn:hover {
+            background-color: #636e72;
+        }
+        .warning-btn {
+            background-color: #e67e22;
+        }
+        .warning-btn:hover {
+            background-color: #ca6f1e;
+        }
+        .card {
+            background: #fff;
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+            margin-bottom: 20px;
+        }
+        body.monitor-mode .card {
+            background: #1b2836;
+            color: #f4f7f9;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.35);
+        }
+        .status-banner {
+            padding: 8px 14px;
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: bold;
+            margin-bottom: 16px;
+            text-align: center;
+            background: #eafaf1;
+            color: #1e8449;
+            border: 1px solid #a9dfbf;
+        }
+        body.monitor-mode .status-banner {
+            background: #163228;
+            color: #7dcea0;
+            border-color: #239b56;
+        }
+        .bracket-scroll {
+            overflow-x: auto;
+            padding-bottom: 10px;
+        }
+        .bracket-grid {
+            display: flex;
+            gap: 24px;
+            align-items: stretch;
+            min-width: max-content;
+        }
+        .bracket-round {
+            min-width: 230px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-around;
+            gap: 16px;
+        }
+        .round-header {
+            text-align: center;
+            font-weight: bold;
+            padding: 6px 10px;
+            border-radius: 6px;
+            background: #ebf5fb;
+            color: #1f618d;
+            margin-bottom: 8px;
+        }
+        body.monitor-mode .round-header {
+            background: #243b53;
+            color: #85c1e9;
+        }
+        .bracket-match {
+            border: 1px solid #d5dbdb;
+            border-radius: 8px;
+            background: #fafbfc;
+            overflow: hidden;
+        }
+        body.monitor-mode .bracket-match {
+            background: #223244;
+            border-color: #34495e;
+        }
+        .bracket-match-title {
+            font-size: 11px;
+            font-weight: bold;
+            padding: 4px 8px;
+            background: #eef2f5;
+            color: #5d6d7e;
+            display: flex;
+            justify-content: space-between;
+        }
+        body.monitor-mode .bracket-match-title {
+            background: #192532;
+            color: #aeb6bf;
+        }
+        .bracket-slot {
+            padding: 7px 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-top: 1px solid #e5e8e8;
+            font-size: 14px;
+        }
+        body.monitor-mode .bracket-slot {
+            border-top-color: #2f4358;
+            font-size: 15px;
+        }
+        .bracket-slot.winner {
+            background: #eafaf1;
+            font-weight: bold;
+            color: #1e8449;
+        }
+        body.monitor-mode .bracket-slot.winner {
+            background: #173d2c;
+            color: #58d68d;
+        }
+        .seed-tag {
+            font-size: 11px;
+            background: #34495e;
+            color: #fff;
+            padding: 1px 6px;
+            border-radius: 10px;
+            margin-right: 6px;
+        }
+        .third-place-box {
+            margin-top: 20px;
+            padding: 14px;
+            border-radius: 8px;
+            border: 2px dashed #d4ac0d;
+            background: #fef9e7;
+        }
+        body.monitor-mode .third-place-box {
+            background: #2c2613;
+            border-color: #f1c40f;
+        }
+        .champion-banner {
+            margin-top: 16px;
+            padding: 14px 18px;
+            border-radius: 8px;
+            background: linear-gradient(90deg, #f9e79f, #f7dc6f);
+            color: #7d6608;
+            font-weight: bold;
+            font-size: 16px;
+            text-align: center;
+        }
+        .editor-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+            gap: 12px;
+            margin-top: 12px;
+        }
+        .editor-item {
+            border: 1px solid #dce1e7;
+            border-radius: 8px;
+            padding: 12px;
+            background: #f9fbfc;
+        }
+        .match-card {
+            border: 1px solid #dce1e7;
+            border-radius: 8px;
+            padding: 14px;
+            margin-bottom: 12px;
+            background: #fcfdfd;
+        }
+        .match-card.completed {
+            background: #eafaf1;
+            border-color: #2ecc71;
+        }
+        .match-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        select {
+            padding: 6px 8px;
+            border-radius: 5px;
+            border: 1px solid #bbb;
+            font-size: 14px;
+            background: #fff;
+            color: #2c3e50;
+        }
+        .score-select {
+            width: 62px;
+            text-align: center;
+            font-weight: bold;
+        }
+        .control-only {
+            display: block;
+        }
+        body.monitor-mode .control-only {
+            display: none !important;
+        }
+        .monitor-only {
+            display: none;
+        }
+        body.monitor-mode .monitor-only {
+            display: block;
+        }
+    </style>
+</head>
+<body>
+    <div class="top-bar">
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <button class="secondary-btn" onclick="goToResult()">← 順位表（result）へ</button>
+            <button onclick="reloadFromCloud()">🔄 最新状態に更新</button>
+        </div>
+
+        <div class="mode-switch">
+            <button id="btnModeControl" class="mode-btn active" onclick="setDisplayMode('control')">🛠️ 進行・入力モード</button>
+            <button id="btnModeMonitor" class="mode-btn" onclick="setDisplayMode('monitor')">📺 観戦モニターモード</button>
+        </div>
+    </div>
+
+    <h1 id="pageTitle" style="text-align: center;">決勝トーナメント</h1>
+    <div id="syncBanner" class="status-banner">☁️ クラウドからトーナメントデータを読み込み中...</div>
+
+    <!-- 上部：トーナメント図（ブラケット＋3位決定戦） -->
+    <div class="card">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px;">
+            <h2 style="margin: 0;">🏆 トーナメント表</h2>
+            <span class="monitor-only" style="font-size: 14px; font-weight: bold; color: #58d68d;">📺 観戦モニター表示中（3位決定戦あり）</span>
+        </div>
+
+        <div class="bracket-scroll">
+            <div id="bracketGrid" class="bracket-grid"></div>
+        </div>
+
+        <div id="thirdPlaceArea" class="third-place-box" style="display: none;"></div>
+        <div id="championArea" class="champion-banner" style="display: none;"></div>
+    </div>
+
+    <!-- 手動組み合わせ変更パネル（進行・入力モードのみ） -->
+    <div class="card control-only" id="drawEditorCard">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+            <div>
+                <h2 style="margin: 0;">🔀 組み合わせ手動調整（1回戦枠）</h2>
+                <p style="margin: 4px 0 0; font-size: 13px; color: #5d6d7e;">
+                    スイスドロー順位で自動配置された1回戦の枠を手動で変更できます。「BYE（不戦勝）」を選ぶと相手選手が自動進出します。
+                </p>
+            </div>
+            <button class="warning-btn" onclick="resetSeedOrderFromStandings()">↺ スイスドロー順位シードに戻す</button>
+        </div>
+        <div id="drawEditorGrid" class="editor-grid"></div>
+    </div>
+
+    <!-- 下部：スコア・審判入力カード（進行・入力モードのみ） -->
+    <div class="card control-only" id="inputCard">
+        <h2>📝 試合結果と審判の入力</h2>
+        <div id="matchesInputList"></div>
+    </div>
+
+    <script>
+        const urlParams = new URLSearchParams(window.location.search);
+        const tournamentId = urlParams.get('id');
+        let tournament = null;
+        let ko = null;
+        let displayMode = 'control';
+        let pollTimer = null;
+
+        window.onload = async function() {
+            await loadKnockoutData();
+            pollTimer = setInterval(async () => {
+                if (!document.hidden && !isEditingControl()) {
+                    await silentPoll();
+                }
+            }, 15000);
+        };
+
+        function isEditingControl() {
+            const active = document.activeElement;
+            return active && (active.tagName === 'SELECT' || active.tagName === 'INPUT');
+        }
+
+        function setDisplayMode(mode) {
+            displayMode = mode;
+            const isMonitor = mode === 'monitor';
+            document.body.classList.toggle('monitor-mode', isMonitor);
+            document.getElementById('btnModeControl').classList.toggle('active', !isMonitor);
+            document.getElementById('btnModeMonitor').classList.toggle('active', isMonitor);
+        }
+
+        async function fetchCloudList() {
+            const res = await fetch('/api/data?t=' + Date.now(), { cache: 'no-store' });
+            if (!res.ok) throw new Error('データの取得に失敗しました');
+            return await res.json();
+        }
+
+        async function saveCloudList(list) {
+            const res = await fetch('/api/data', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(list)
+            });
+            if (!res.ok) throw new Error('データの保存に失敗しました');
+        }
+
+        async function persistKnockout() {
+            tournament.knockout = ko;
+            const list = await fetchCloudList();
+            const idx = list.findIndex(item => item.id === tournament.id);
+            if (idx !== -1) {
+                list[idx] = tournament;
+            } else {
+                list.push(tournament);
+            }
+            await saveCloudList(list);
+            document.getElementById('syncBanner').textContent =
+                `✅ クラウドと同期済み（最終更新: ${new Date().toTimeString().slice(0, 8)}）`;
+        }
+
+        function getNextPowerOfTwo(n) {
+            let p = 1;
+            while (p < n) p *= 2;
+            return Math.max(2, p);
+        }
+
+        function buildSeedOrder(bracketSize) {
+            let seeds = [1, 2];
+            while (seeds.length < bracketSize) {
+                const nextSize = seeds.length * 2;
+                const nextSeeds = [];
+                for (let i = 0; i < seeds.length; i++) {
+                    nextSeeds.push(seeds[i]);
+                    nextSeeds.push(nextSize + 1 - seeds[i]);
+                }
+                seeds = nextSeeds;
+            }
+            return seeds;
+        }
+
+        function getStandingsOrderedPlayers(tObj) {
+            return [...(tObj.players || [])].sort((a, b) => {
+                if ((b.points || 0) !== (a.points || 0)) return (b.points || 0) - (a.points || 0);
+                if ((b.gameDiff || 0) !== (a.gameDiff || 0)) return (b.gameDiff || 0) - (a.gameDiff || 0);
+                return 0;
+            });
+        }
+
+        function buildKnockoutFromFirstRoundPairs(tObj, r1Pairs) {
+            const bracketSize = r1Pairs.length * 2;
+            const totalRounds = Math.log2(bracketSize);
+            const courtCount = tObj.courtCount || 3;
+            const rounds = [];
+
+            const r1Matches = r1Pairs.map((pair, idx) => {
+                const p1 = pair.player1 ? { ...pair.player1 } : null;
+                const p2 = pair.player2 ? { ...pair.player2 } : null;
+                let result = null;
+                let winner = null;
+                if (p1 && !p2) {
+                    result = 'bye_p1';
+                    winner = p1;
+                } else if (!p1 && p2) {
+                    result = 'bye_p2';
+                    winner = p2;
+                }
+                return {
+                    matchId: `R1-M${idx + 1}`,
+                    round: 1,
+                    matchIndex: idx,
+                    label: totalRounds === 1 ? '決勝' : (totalRounds === 2 ? `準決勝 ${idx + 1}` : `1回戦 ${idx + 1}`),
+                    player1: p1,
+                    player2: p2,
+                    score1: null,
+                    score2: null,
+                    result,
+                    winner,
+                    referee: null,
+                    court: (idx % courtCount) + 1
+                };
+            });
+
+            rounds.push({
+                round: 1,
+                title: totalRounds === 1 ? '決勝' : (totalRounds === 2 ? '準決勝' : '1回戦'),
+                matches: r1Matches
+            });
+
+            for (let r = 2; r <= totalRounds; r++) {
+                const matchCount = bracketSize / Math.pow(2, r);
+                const prevMatches = rounds[r - 2].matches;
+                const roundTitle =
+                    r === totalRounds ? '決勝' :
+                    r === totalRounds - 1 ? '準決勝' :
+                    r === totalRounds - 2 ? '準々決勝' : `${r}回戦`;
+
+                const matches = [];
+                for (let m = 0; m < matchCount; m++) {
+                    const prevA = prevMatches[m * 2];
+                    const prevB = prevMatches[m * 2 + 1];
+                    matches.push({
+                        matchId: `R${r}-M${m + 1}`,
+                        round: r,
+                        matchIndex: m,
+                        label: `${roundTitle} ${m + 1}`,
+                        player1: prevA && prevA.winner ? { ...prevA.winner } : null,
+                        player2: prevB && prevB.winner ? { ...prevB.winner } : null,
+                        score1: null,
+                        score2: null,
+                        result: null,
+                        winner: null,
+                        referee: null,
+                        court: (m % courtCount) + 1
+                    });
+                }
+                rounds.push({
+                    round: r,
+                    title: roundTitle,
+                    matches
+                });
+            }
+
+            const thirdPlaceMatch = totalRounds >= 2 ? {
+                matchId: 'THIRD-PLACE',
+                round: totalRounds,
+                matchIndex: 0,
+                label: '3位決定戦',
+                player1: null,
+                player2: null,
+                score1: null,
+                score2: null,
+                result: null,
+                winner: null,
+                referee: null,
+                court: 1
+            } : null;
+
+            ko = {
+                enabled: true,
+                hasThirdPlace: true,
+                bracketSize,
+                totalRounds,
+                rounds,
+                thirdPlaceMatch,
+                champion: null,
+                thirdPlaceWinner: null
+            };
+
+            propagateWinnersAndThirdPlace();
+        }
+
+        function createInitialKnockoutFromStandings(tObj) {
+            const ordered = getStandingsOrderedPlayers(tObj);
+            const count = ordered.length;
+            const bracketSize = getNextPowerOfTwo(count);
+            const seedOrder = buildSeedOrder(bracketSize);
+
+            const slots = seedOrder.map(seedNum => {
+                if (seedNum <= count) {
+                    const p = ordered[seedNum - 1];
+                    return { id: p.id, name: p.name, seed: seedNum };
+                }
+                return null;
+            });
+
+            const pairs = [];
+            for (let i = 0; i < bracketSize / 2; i++) {
+                pairs.push({
+                    player1: slots[i * 2],
+                    player2: slots[i * 2 + 1]
+                });
+            }
+            buildKnockoutFromFirstRoundPairs(tObj, pairs);
+        }
+
+        function propagateWinnersAndThirdPlace() {
+            if (!ko || !ko.rounds || ko.rounds.length === 0) return;
+
+            for (let r = 0; r < ko.rounds.length; r++) {
+                const roundObj = ko.rounds[r];
+                roundObj.matches.forEach(match => {
+                    if (match.result === 'bye_p1' && match.player1) {
+                        match.winner = { ...match.player1 };
+                    } else if (match.result === 'bye_p2' && match.player2) {
+                        match.winner = { ...match.player2 };
+                    } else if (match.result === 'p1_win' && match.player1) {
+                        match.winner = { ...match.player1 };
+                    } else if (match.result === 'p2_win' && match.player2) {
+                        match.winner = { ...match.player2 };
+                    } else {
+                        match.winner = null;
+                    }
+                });
+
+                if (r + 1 < ko.rounds.length) {
+                    const nextRound = ko.rounds[r + 1];
+                    for (let m = 0; m < nextRound.matches.length; m++) {
+                        const prevA = roundObj.matches[m * 2];
+                        const prevB = roundObj.matches[m * 2 + 1];
+                        const nextMatch = nextRound.matches[m];
+
+                        const nextP1 = prevA && prevA.winner ? { ...prevA.winner } : null;
+                        const nextP2 = prevB && prevB.winner ? { ...prevB.winner } : null;
+
+                        const changedP1 = JSON.stringify(nextMatch.player1) !== JSON.stringify(nextP1);
+                        const changedP2 = JSON.stringify(nextMatch.player2) !== JSON.stringify(nextP2);
+
+                        nextMatch.player1 = nextP1;
+                        nextMatch.player2 = nextP2;
+
+                        if (changedP1 || changedP2) {
+                            nextMatch.score1 = null;
+                            nextMatch.score2 = null;
+                            nextMatch.result = null;
+                            nextMatch.winner = null;
+                        }
+                    }
+                }
+            }
+
+            // 3位決定戦の敗者反映（準決勝が2試合ある場合）
+            if (ko.hasThirdPlace && ko.thirdPlaceMatch && ko.totalRounds >= 2) {
+                const semiRound = ko.rounds[ko.totalRounds - 2];
+                if (semiRound && semiRound.matches.length >= 2) {
+                    const mA = semiRound.matches[0];
+                    const mB = semiRound.matches[1];
+                    const loserA = getMatchLoser(mA);
+                    const loserB = getMatchLoser(mB);
+
+                    const nextL1 = loserA ? { ...loserA } : null;
+                    const nextL2 = loserB ? { ...loserB } : null;
+                    const changed =
+                        JSON.stringify(ko.thirdPlaceMatch.player1) !== JSON.stringify(nextL1) ||
+                        JSON.stringify(ko.thirdPlaceMatch.player2) !== JSON.stringify(nextL2);
+
+                    ko.thirdPlaceMatch.player1 = nextL1;
+                    ko.thirdPlaceMatch.player2 = nextL2;
+                    if (changed) {
+                        ko.thirdPlaceMatch.score1 = null;
+                        ko.thirdPlaceMatch.score2 = null;
+                        ko.thirdPlaceMatch.result = null;
+                        ko.thirdPlaceMatch.winner = null;
+                    }
+                }
+            }
+
+            const finalRound = ko.rounds[ko.rounds.length - 1];
+            const finalMatch = finalRound && finalRound.matches[0];
+            ko.champion = finalMatch && finalMatch.winner ? { ...finalMatch.winner } : null;
+            ko.thirdPlaceWinner = (ko.thirdPlaceMatch && ko.thirdPlaceMatch.winner)
+                ? { ...ko.thirdPlaceMatch.winner }
+                : null;
+        }
+
+        function getMatchLoser(match) {
+            if (!match || !match.player1 || !match.player2) return null;
+            if (match.result === 'p1_win') return { ...match.player2 };
+            if (match.result === 'p2_win') return { ...match.player1 };
+            return null;
+        }
+
+        async function loadKnockoutData() {
+            const list = await fetchCloudList();
+            tournament = tournamentId
+                ? list.find(t => t.id === tournamentId)
+                : list[list.length - 1];
+
+            if (!tournament) {
+                alert('大会データが見つかりません。');
+                window.location.href = 'index.html';
+                return;
+            }
+
+            document.getElementById('pageTitle').textContent = `${tournament.name} - 決勝トーナメント`;
+
+            if (!tournament.knockout || !tournament.knockout.enabled) {
+                createInitialKnockoutFromStandings(tournament);
+                await persistKnockout();
+            } else {
+                ko = tournament.knockout;
+            }
+
+            renderAll();
+            document.getElementById('syncBanner').textContent =
+                `✅ クラウドと同期済み（最終確認: ${new Date().toTimeString().slice(0, 8)}）`;
+        }
+
+        async function silentPoll() {
+            try {
+                const list = await fetchCloudList();
+                const latest = list.find(t => t.id === tournament.id);
+                if (latest && latest.knockout) {
+                    tournament = latest;
+                    ko = latest.knockout;
+                    renderAll();
+                }
+            } catch (e) {
+                console.warn('ポーリングスキップ:', e.message);
+            }
+        }
+
+        async function reloadFromCloud() {
+            await loadKnockoutData();
+        }
+
+        function formatPlayerLabel(p) {
+            if (!p) return 'BYE / 未定';
+            const seedPrefix = p.seed ? `<span class="seed-tag">${p.seed}位</span>` : '';
+            return `${seedPrefix}${escapeHtml(p.name)}`;
+        }
+
+        function renderAll() {
+            renderBracket();
+            renderThirdPlace();
+            renderChampion();
+            renderDrawEditor();
+            renderMatchesInput();
+        }
+
+        function renderBracket() {
+            const grid = document.getElementById('bracketGrid');
+            let html = '';
+
+            ko.rounds.forEach(roundObj => {
+                html += `<div class="bracket-round">`;
+                html += `<div class="round-header">${escapeHtml(roundObj.title)}</div>`;
+                roundObj.matches.forEach(m => {
+                    const p1Won = m.winner && m.player1 && m.winner.id === m.player1.id;
+                    const p2Won = m.winner && m.player2 && m.winner.id === m.player2.id;
+                    const s1Text = (m.score1 !== null && m.score1 !== undefined) ? m.score1 : (m.result === 'bye_p1' ? 'BYE' : '-');
+                    const s2Text = (m.score2 !== null && m.score2 !== undefined) ? m.score2 : (m.result === 'bye_p2' ? 'BYE' : '-');
+
+                    html += `
+                        <div class="bracket-match">
+                            <div class="bracket-match-title">
+                                <span>${escapeHtml(m.label)}</span>
+                                <span>台 ${m.court || '-'}</span>
+                            </div>
+                            <div class="bracket-slot ${p1Won ? 'winner' : ''}">
+                                <span>${formatPlayerLabel(m.player1)}</span>
+                                <strong>${s1Text}</strong>
+                            </div>
+                            <div class="bracket-slot ${p2Won ? 'winner' : ''}">
+                                <span>${formatPlayerLabel(m.player2)}</span>
+                                <strong>${s2Text}</strong>
+                            </div>
+                        </div>
+                    `;
+                });
+                html += `</div>`;
+            });
+
+            grid.innerHTML = html;
+        }
+
+        function renderThirdPlace() {
+            const area = document.getElementById('thirdPlaceArea');
+            if (!ko.hasThirdPlace || !ko.thirdPlaceMatch) {
+                area.style.display = 'none';
+                return;
+            }
+            const m = ko.thirdPlaceMatch;
+            const p1Won = m.winner && m.player1 && m.winner.id === m.player1.id;
+            const p2Won = m.winner && m.player2 && m.winner.id === m.player2.id;
+            const s1Text = (m.score1 !== null && m.score1 !== undefined) ? m.score1 : '-';
+            const s2Text = (m.score2 !== null && m.score2 !== undefined) ? m.score2 : '-';
+
+            area.style.display = 'block';
+            area.innerHTML = `
+                <div style="font-weight: bold; margin-bottom: 8px;">🥉 3位決定戦（準決勝敗者戦・台 ${m.court || 1}）</div>
+                <div class="bracket-match" style="max-width: 420px;">
+                    <div class="bracket-slot ${p1Won ? 'winner' : ''}">
+                        <span>${formatPlayerLabel(m.player1)}</span>
+                        <strong>${s1Text}</strong>
+                    </div>
+                    <div class="bracket-slot ${p2Won ? 'winner' : ''}">
+                        <span>${formatPlayerLabel(m.player2)}</span>
+                        <strong>${s2Text}</strong>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderChampion() {
+            const area = document.getElementById('championArea');
+            if (!ko.champion && !ko.thirdPlaceWinner) {
+                area.style.display = 'none';
+                return;
+            }
+            area.style.display = 'block';
+            const champText = ko.champion ? `🥇 優勝: ${escapeHtml(ko.champion.name)}` : '優勝: 未確定';
+            const thirdText = ko.thirdPlaceWinner ? ` ／ 🥉 3位: ${escapeHtml(ko.thirdPlaceWinner.name)}` : '';
+            area.textContent = `${champText}${thirdText}`;
+        }
+
+        function getPlayerSeedMap() {
+            const ordered = getStandingsOrderedPlayers(tournament);
+            const map = {};
+            ordered.forEach((p, idx) => {
+                map[p.id] = idx + 1;
+            });
+            return map;
+        }
+
+        function renderDrawEditor() {
+            const grid = document.getElementById('drawEditorGrid');
+            const r1Matches = ko.rounds[0] ? ko.rounds[0].matches : [];
+            const seedMap = getPlayerSeedMap();
+
+            const buildOptions = (currentPlayer) => {
+                const curId = currentPlayer ? String(currentPlayer.id) : '';
+                let opts = `<option value="" ${curId === '' ? 'selected' : ''}>BYE（不戦勝・空き）</option>`;
+                (tournament.players || []).forEach(p => {
+                    const rank = seedMap[p.id] ? `[${seedMap[p.id]}位] ` : '';
+                    const sel = String(p.id) === curId ? 'selected' : '';
+                    opts += `<option value="${p.id}" ${sel}>${rank}${escapeHtml(p.name)}</option>`;
+                });
+                return opts;
+            };
+
+            let html = '';
+            r1Matches.forEach((m, idx) => {
+                html += `
+                    <div class="editor-item">
+                        <div style="font-weight: bold; margin-bottom: 8px;">${escapeHtml(m.label)}</div>
+                        <div style="display: flex; flex-direction: column; gap: 6px;">
+                            <select id="edit_p1_${idx}" onchange="onManualDrawChange(${idx})">
+                                ${buildOptions(m.player1)}
+                            </select>
+                            <select id="edit_p2_${idx}" onchange="onManualDrawChange(${idx})">
+                                ${buildOptions(m.player2)}
+                            </select>
+                        </div>
+                    </div>
+                `;
+            });
+            grid.innerHTML = html;
+        }
+
+        function findPlayerObjById(idStr) {
+            if (!idStr) return null;
+            const p = (tournament.players || []).find(item => String(item.id) === String(idStr));
+            if (!p) return null;
+            const seedMap = getPlayerSeedMap();
+            return { id: p.id, name: p.name, seed: seedMap[p.id] || null };
+        }
+
+        async function onManualDrawChange(matchIdx) {
+            const p1Val = document.getElementById(`edit_p1_${matchIdx}`).value;
+            const p2Val = document.getElementById(`edit_p2_${matchIdx}`).value;
+
+            if (p1Val && p2Val && p1Val === p2Val) {
+                alert('同じ選手を同じ試合の左右両方に配置することはできません。');
+                renderDrawEditor();
+                return;
+            }
+
+            const pairs = ko.rounds[0].matches.map((m, i) => {
+                if (i === matchIdx) {
+                    return {
+                        player1: findPlayerObjById(p1Val),
+                        player2: findPlayerObjById(p2Val)
+                    };
+                }
+                return {
+                    player1: m.player1 ? { ...m.player1 } : null,
+                    player2: m.player2 ? { ...m.player2 } : null
+                };
+            });
+
+            buildKnockoutFromFirstRoundPairs(tournament, pairs);
+            renderAll();
+            await persistKnockout();
+        }
+
+        async function resetSeedOrderFromStandings() {
+            if (!confirm('1回戦の組み合わせをスイスドロー順位の初期シード配置に戻しますか？（トーナメントのスコア入力はリセットされます）')) {
+                return;
+            }
+            createInitialKnockoutFromStandings(tournament);
+            renderAll();
+            await persistKnockout();
+        }
+
+        function renderMatchesInput() {
+            const container = document.getElementById('matchesInputList');
+            const allPlayable = [];
+
+            ko.rounds.forEach(rObj => {
+                rObj.matches.forEach(m => {
+                    if (m.player1 && m.player2 && m.result !== 'bye_p1' && m.result !== 'bye_p2') {
+                        allPlayable.push({ kind: 'round', roundIndex: rObj.round - 1, matchIndex: m.matchIndex, match: m });
+                    }
+                });
+            });
+
+            if (ko.hasThirdPlace && ko.thirdPlaceMatch) {
+                allPlayable.push({ kind: 'third', roundIndex: -1, matchIndex: 0, match: ko.thirdPlaceMatch });
+            }
+
+            let html = '';
+            allPlayable.forEach((item, idx) => {
+                const m = item.match;
+                const isDone = m.result === 'p1_win' || m.result === 'p2_win';
+                const scoreOpts = (cur) => {
+                    let s = `<option value="" ${cur === null || cur === undefined ? 'selected' : ''}>-</option>`;
+                    for (let n = 0; n <= 3; n++) {
+                        s += `<option value="${n}" ${cur === n ? 'selected' : ''}>${n}</option>`;
+                    }
+                    return s;
+                };
+
+                let refOpts = `<option value="">審判を選択</option>`;
+                (tournament.players || []).forEach(p => {
+                    const sel = m.referee === p.id ? 'selected' : '';
+                    refOpts += `<option value="${p.id}" ${sel}>${escapeHtml(p.name)}</option>`;
+                });
+
+                html += `
+                    <div class="match-card ${isDone ? 'completed' : ''}">
+                        <div style="font-size: 12px; font-weight: bold; color: #5d6d7e; margin-bottom: 8px;">
+                            ${escapeHtml(m.label)}（コート ${m.court || 1}） ${isDone ? '・✓ 確定' : ''}
+                        </div>
+                        <div class="match-row">
+                            <div style="display: flex; align-items: center; gap: 8px;">
+                                <strong>${m.player1 ? escapeHtml(m.player1.name) : '未定'}</strong>
+                                <select class="score-select" id="ko_s1_${idx}" onchange="onKoScoreChange(${idx})">
+                                    ${scoreOpts(m.score1)}
+                                </select>
+                            </div>
+                            <span>-</span>
+                            <div style="display: flex; align-items: center; gap: 8px;">
+                                <select class="score-select" id="ko_s2_${idx}" onchange="onKoScoreChange(${idx})">
+                                    ${scoreOpts(m.score2)}
+                                </select>
+                                <strong>${m.player2 ? escapeHtml(m.player2.name) : '未定'}</strong>
+                            </div>
+                            <div>
+                                審判: <select onchange="onKoRefChange(${idx}, this.value)">${refOpts}</select>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+
+            window.__koPlayableList = allPlayable;
+            container.innerHTML = html || '<p style="color: #7f8c8d;">対戦カードが揃うとここに入力欄が表示されます。</p>';
+        }
+
+        async function onKoScoreChange(idx) {
+            const entry = window.__koPlayableList && window.__koPlayableList[idx];
+            if (!entry) return;
+            const m = entry.match;
+            if (!m.player1 || !m.player2) {
+                alert('両方の選手が確定してからスコアを入力してください。');
+                renderMatchesInput();
+                return;
+            }
+
+            const v1 = document.getElementById(`ko_s1_${idx}`).value;
+            const v2 = document.getElementById(`ko_s2_${idx}`).value;
+            m.score1 = v1 === '' ? null : parseInt(v1, 10);
+            m.score2 = v2 === '' ? null : parseInt(v2, 10);
+
+            if (m.score1 === null || m.score2 === null) {
+                m.result = null;
+                m.winner = null;
+            } else if (m.score1 === 3 && m.score2 >= 0 && m.score2 <= 2) {
+                m.result = 'p1_win';
+                m.winner = { ...m.player1 };
+            } else if (m.score2 === 3 && m.score1 >= 0 && m.score1 <= 2) {
+                m.result = 'p2_win';
+                m.winner = { ...m.player2 };
+            } else {
+                alert('3ゲーム先取（3-0, 3-1, 3-2）のスコアを入力してください。');
+                m.result = null;
+                m.winner = null;
+            }
+
+            propagateWinnersAndThirdPlace();
+            renderAll();
+            await persistKnockout();
+        }
+
+        async function onKoRefChange(idx, val) {
+            const entry = window.__koPlayableList && window.__koPlayableList[idx];
+            if (!entry) return;
+            entry.match.referee = val ? parseInt(val, 10) : null;
+            await persistKnockout();
+        }
+
+        function goToResult() {
+            window.location.href = `result.html?id=${encodeURIComponent(tournament.id)}`;
+        }
+
+        function escapeHtml(str) {
+            return String(str || '').replace(/[&'`<>"]/g, function(match) {
+                const escape = {
+                    '&': '&amp;',
+                    "'": '&#x27;',
+                    '`': '&#x60;',
+                    '<': '&lt;',
+                    '>': '&gt;',
+                    '"': '&quot;'
+                };
+                return escape[match];
+            });
+        }
+    </script>
+</body>
+</html>

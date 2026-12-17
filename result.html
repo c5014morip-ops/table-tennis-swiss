@@ -83,6 +83,17 @@
         .danger-btn:hover {
             background-color: #c0392b;
         }
+        .tournament-action-btn {
+            background-color: #8e44ad;
+            color: #fff;
+            padding: 12px 22px;
+            border-radius: 6px;
+            font-size: 15px;
+            font-weight: bold;
+        }
+        .tournament-action-btn:hover {
+            background-color: #732d91;
+        }
         table {
             width: 100%;
             border-collapse: collapse;
@@ -256,7 +267,13 @@
             ※ 順位決定順：① 勝ち数 ＞ ② 得失ゲーム差 ＞ ③ 相手勝数（ソルコフ） ＞ ④ 直接対決の勝敗
         </div>
 
-        <hr style="border: 0; border-top: 1px solid #eee; margin: 28px 0 20px 0;">
+        <div style="margin: 22px 0; text-align: center;">
+            <button id="goTournamentBtn" class="tournament-action-btn" onclick="startOrOpenKnockoutTournament()">
+                🏆 この順位で決勝トーナメントを開始（3位決定戦あり）
+            </button>
+        </div>
+
+        <hr style="border: 0; border-top: 1px solid #eee; margin: 24px 0 20px 0;">
 
         <!-- 各ラウンドごとの対戦結果詳細 -->
         <h3 style="margin-bottom: 6px;">📋 ラウンド別 対戦結果詳細（勝敗・スコア）</h3>
@@ -265,6 +282,7 @@
 
     <script>
         let cachedList = [];
+        let tournament = null;
 
         window.onload = async function() {
             await renderPastList();
@@ -383,6 +401,12 @@
                 });
 
                 container.innerHTML = html;
+
+                // URLに ?id=... が指定されていれば自動で詳細を開く
+                const urlId = new URLSearchParams(window.location.search).get('id');
+                if (urlId && finishedTournaments.some(t => t.id === urlId)) {
+                    showDetail(urlId);
+                }
             } catch (err) {
                 banner.textContent = '⚠️ データの読み込みに失敗しました: ' + err.message;
                 banner.style.background = '#fadbd8';
@@ -393,6 +417,9 @@
         function showDetail(tournamentId) {
             const target = cachedList.find(t => t && t.id === tournamentId);
             if (!target) return;
+
+            tournament = target;
+            updateTournamentButtonLabel(target);
 
             document.getElementById('detailTitle').textContent = `🏆 ${target.name} - 最終順位表`;
             const tbody = document.getElementById('detailTableBody');
@@ -432,7 +459,6 @@
             detailCard.scrollIntoView({ behavior: 'smooth' });
         }
 
-        // 各ラウンドの対戦結果詳細（誰が誰に何対何で勝ったか）を描画
         function renderRoundDetails(target) {
             const container = document.getElementById('roundHistoryContainer');
             const history = target.roundHistory || [];
@@ -528,7 +554,10 @@
                     const latestList = await fetchCloudList();
                     const updatedList = latestList.filter(t => t && t.id !== tournamentId);
                     await saveCloudList(updatedList);
-                    document.getElementById('detailCard').style.display = 'none';
+                    if (tournament && tournament.id === tournamentId) {
+                        tournament = null;
+                        document.getElementById('detailCard').style.display = 'none';
+                    }
                     await renderPastList();
                 } catch (err) {
                     alert("削除に失敗しました: " + err.message);
@@ -552,6 +581,179 @@
                 };
                 return escape[match];
             });
+        }
+
+        // トーナメント初期化・遷移処理
+        function getNextPowerOfTwo(n) {
+            let p = 1;
+            while (p < n) p *= 2;
+            return Math.max(2, p);
+        }
+
+        function buildSeedOrder(bracketSize) {
+            let seeds = [1, 2];
+            while (seeds.length < bracketSize) {
+                const nextSize = seeds.length * 2;
+                const nextSeeds = [];
+                for (let i = 0; i < seeds.length; i++) {
+                    nextSeeds.push(seeds[i]);
+                    nextSeeds.push(nextSize + 1 - seeds[i]);
+                }
+                seeds = nextSeeds;
+            }
+            return seeds;
+        }
+
+        function createInitialKnockoutData(tObj, rankedPlayers) {
+            const count = rankedPlayers.length;
+            const bracketSize = getNextPowerOfTwo(count);
+            const seedOrder = buildSeedOrder(bracketSize);
+
+            const slots = seedOrder.map((seedNum, idx) => {
+                const player = seedNum <= count ? rankedPlayers[seedNum - 1] : null;
+                return {
+                    slotIndex: idx,
+                    seed: seedNum <= count ? seedNum : null,
+                    playerId: player ? player.id : null,
+                    playerName: player ? player.name : 'BYE'
+                };
+            });
+
+            const totalRounds = Math.log2(bracketSize);
+            const rounds = [];
+
+            const r1Matches = [];
+            for (let i = 0; i < bracketSize / 2; i++) {
+                const s1 = slots[i * 2];
+                const s2 = slots[i * 2 + 1];
+                const p1 = s1.playerId ? { id: s1.playerId, name: s1.playerName, seed: s1.seed } : null;
+                const p2 = s2.playerId ? { id: s2.playerId, name: s2.playerName, seed: s2.seed } : null;
+
+                let result = null;
+                let winner = null;
+                if (p1 && !p2) {
+                    result = 'bye_p1';
+                    winner = p1;
+                } else if (!p1 && p2) {
+                    result = 'bye_p2';
+                    winner = p2;
+                }
+
+                r1Matches.push({
+                    matchId: `R1-M${i + 1}`,
+                    round: 1,
+                    matchIndex: i,
+                    label: totalRounds === 1 ? '決勝' : (totalRounds === 2 ? `準決勝 ${i + 1}` : `1回戦 ${i + 1}`),
+                    player1: p1,
+                    player2: p2,
+                    score1: null,
+                    score2: null,
+                    result,
+                    winner,
+                    referee: null,
+                    court: (i % (tObj.courtCount || 3)) + 1
+                });
+            }
+
+            rounds.push({
+                round: 1,
+                title: totalRounds === 1 ? '決勝' : (totalRounds === 2 ? '準決勝' : '1回戦'),
+                matches: r1Matches
+            });
+
+            for (let r = 2; r <= totalRounds; r++) {
+                const matchCount = bracketSize / Math.pow(2, r);
+                const prevMatches = rounds[r - 2].matches;
+                const roundTitle =
+                    r === totalRounds ? '決勝' :
+                    r === totalRounds - 1 ? '準決勝' :
+                    r === totalRounds - 2 ? '準々決勝' : `${r}回戦`;
+
+                const matches = [];
+                for (let m = 0; m < matchCount; m++) {
+                    const prevA = prevMatches[m * 2];
+                    const prevB = prevMatches[m * 2 + 1];
+                    const p1 = prevA && prevA.winner ? { ...prevA.winner } : null;
+                    const p2 = prevB && prevB.winner ? { ...prevB.winner } : null;
+
+                    matches.push({
+                        matchId: `R${r}-M${m + 1}`,
+                        round: r,
+                        matchIndex: m,
+                        label: `${roundTitle} ${m + 1}`,
+                        player1: p1,
+                        player2: p2,
+                        score1: null,
+                        score2: null,
+                        result: null,
+                        winner: null,
+                        referee: null,
+                        court: (m % (tObj.courtCount || 3)) + 1
+                    });
+                }
+
+                rounds.push({
+                    round: r,
+                    title: roundTitle,
+                    matches
+                });
+            }
+
+            const thirdPlaceMatch = totalRounds >= 2 ? {
+                matchId: 'THIRD-PLACE',
+                round: totalRounds,
+                matchIndex: 0,
+                label: '3位決定戦',
+                player1: null,
+                player2: null,
+                score1: null,
+                score2: null,
+                result: null,
+                winner: null,
+                referee: null,
+                court: 1
+            } : null;
+
+            return {
+                enabled: true,
+                hasThirdPlace: true,
+                bracketSize,
+                totalRounds,
+                rounds,
+                thirdPlaceMatch,
+                champion: null,
+                thirdPlaceWinner: null
+            };
+        }
+
+        function updateTournamentButtonLabel(tObj) {
+            const btn = document.getElementById('goTournamentBtn');
+            if (!btn || !tObj) return;
+            if (tObj.knockout && tObj.knockout.enabled) {
+                btn.textContent = '🏆 決勝トーナメント表を開く（3位決定戦あり）';
+            } else {
+                btn.textContent = '🏆 この順位で決勝トーナメントを開始（3位決定戦あり）';
+            }
+        }
+
+        async function startOrOpenKnockoutTournament() {
+            if (!tournament) {
+                alert('先に一覧から「結果を見る」を押して大会を選択してください。');
+                return;
+            }
+            if (!tournament.knockout || !tournament.knockout.enabled) {
+                const ordered = sortPlayersWithTiebreak(tournament);
+                tournament.knockout = createInitialKnockoutData(tournament, ordered);
+                const list = await fetchCloudList();
+                const idx = list.findIndex(item => item && item.id === tournament.id);
+                if (idx !== -1) {
+                    list[idx] = tournament;
+                } else {
+                    list.push(tournament);
+                }
+                await saveCloudList(list);
+            }
+            window.location.href = `tournament.html?id=${encodeURIComponent(tournament.id)}`;
         }
     </script>
 </body>
