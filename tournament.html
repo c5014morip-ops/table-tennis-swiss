@@ -73,6 +73,12 @@
         .warning-btn:hover {
             background-color: #ca6f1e;
         }
+        .success-btn {
+            background-color: #27ae60;
+        }
+        .success-btn:hover {
+            background-color: #219150;
+        }
         .card {
             background: #fff;
             border-radius: 10px;
@@ -336,7 +342,10 @@
                     スイスドロー順位で自動配置された1回戦の枠を手動で変更できます。「BYE（不戦勝）」を選ぶと相手選手が自動進出します。
                 </p>
             </div>
-            <button class="warning-btn" onclick="resetSeedOrderFromStandings()">↺ スイスドロー順位シードに戻す</button>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                <button class="success-btn" onclick="applyAllFirstRoundEdits()">✅ 全枠一括反映</button>
+                <button class="warning-btn" onclick="resetSeedOrderFromStandings()">↺ スイスドロー順位シードに戻す</button>
+            </div>
         </div>
         <div id="drawEditorGrid" class="editor-grid"></div>
     </div>
@@ -381,7 +390,7 @@
             document.body.classList.toggle('monitor-mode', isMonitor);
             document.getElementById('btnModeControl').classList.toggle('active', !isMonitor);
             document.getElementById('btnModeMonitor').classList.toggle('active', isMonitor);
-            requestAnimationFrame(drawBracketLines);
+            requestAnimationFrame(() => requestAnimationFrame(drawBracketLines));
         }
 
         async function fetchCloudList() {
@@ -562,7 +571,6 @@
             for (let r = 0; r < rounds.length; r++) {
                 const rMatches = rounds[r].matches || [];
                 rMatches.forEach(m => {
-                    // 1回戦のみ、片方がBYE（相手なし）のとき自動進出
                     if (m.round === 1 && m.player1 && !m.player2) {
                         m.result = 'bye_p1';
                         m.winner = { ...m.player1 };
@@ -638,7 +646,6 @@
                 }
             }
 
-            // 決勝は「両者揃って勝敗が確定しているとき」のみ優勝者を設定
             const finalMatch = rounds.length > 0 ? rounds[rounds.length - 1].matches[0] : null;
             if (
                 finalMatch &&
@@ -696,7 +703,7 @@
             renderThirdPlaceAndChampion();
             renderDrawEditor();
             renderMatchesInput();
-            requestAnimationFrame(drawBracketLines);
+            requestAnimationFrame(() => requestAnimationFrame(drawBracketLines));
         }
 
         function renderBracket() {
@@ -863,18 +870,71 @@
             });
         }
 
+        function findPlayerById(id) {
+            if (!id) return null;
+            const p = (tournament.players || []).find(pl => String(pl.id) === String(id));
+            return p ? { id: p.id, name: p.name, seed: null } : null;
+        }
+
+        function validatePairsAndConfirm(pairs) {
+            const seen = new Map();
+            const duplicates = [];
+
+            for (let i = 0; i < pairs.length; i++) {
+                const p1 = pairs[i].player1;
+                const p2 = pairs[i].player2;
+                if (p1 && p2 && String(p1.id) === String(p2.id)) {
+                    alert(`${pairs[i].label || `${i + 1}枠目`}で同じ選手が重複しています。`);
+                    return false;
+                }
+                [p1, p2].forEach(p => {
+                    if (!p) return;
+                    const key = String(p.id);
+                    if (seen.has(key)) {
+                        duplicates.push(`${p.name}（${seen.get(key)} と ${pairs[i].label || `${i + 1}枠目`}）`);
+                    } else {
+                        seen.set(key, pairs[i].label || `${i + 1}枠目`);
+                    }
+                });
+            }
+
+            if (duplicates.length > 0) {
+                return confirm(`以下の選手が複数枠に配置されています。このまま反映しますか？\n・${duplicates.join('\n・')}`);
+            }
+            return true;
+        }
+
         async function applyFirstRoundEdit(idx) {
             const s1 = document.getElementById(`edit-p1-${idx}`).value;
             const s2 = document.getElementById(`edit-p2-${idx}`).value;
-            const findPlayer = id => {
-                if (!id) return null;
-                const p = (tournament.players || []).find(pl => String(pl.id) === String(id));
-                return p ? { id: p.id, name: p.name, seed: null } : null;
-            };
-            const pairs = ko.rounds[0].matches.map((m, i) => i === idx
-                ? { player1: findPlayer(s1), player2: findPlayer(s2) }
-                : { player1: m.player1, player2: m.player2 }
-            );
+
+            const pairs = (ko.rounds[0].matches || []).map((m, i) => ({
+                label: m.label,
+                player1: i === idx ? findPlayerById(s1) : (m.player1 ? { ...m.player1 } : null),
+                player2: i === idx ? findPlayerById(s2) : (m.player2 ? { ...m.player2 } : null)
+            }));
+
+            if (!validatePairsAndConfirm(pairs)) return;
+
+            buildKnockoutFromFirstRoundPairs(tournament, pairs);
+            await persistKnockout();
+            renderAll();
+        }
+
+        async function applyAllFirstRoundEdits() {
+            const r1Matches = (ko.rounds && ko.rounds[0] && ko.rounds[0].matches) || [];
+            const pairs = r1Matches.map((m, idx) => {
+                const s1 = document.getElementById(`edit-p1-${idx}`)?.value || '';
+                const s2 = document.getElementById(`edit-p2-${idx}`)?.value || '';
+                return {
+                    label: m.label,
+                    player1: findPlayerById(s1),
+                    player2: findPlayerById(s2)
+                };
+            });
+
+            if (!validatePairsAndConfirm(pairs)) return;
+
             buildKnockoutFromFirstRoundPairs(tournament, pairs);
             await persistKnockout();
             renderAll();
