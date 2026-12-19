@@ -1,0 +1,1671 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="卓球スコアボード" />
+  <meta property="og:title" content="卓球スコアボード" />
+  <meta property="og:description" content="スマホ・モニター出力対応の卓球スコアボードWebアプリ" />
+  <title>卓球スコアボード</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel-a: #131c2e;
+      --panel-b: #1e1624;
+      --accent-a: #38bdf8;
+      --accent-b: #fb7185;
+      --serve: #facc15;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: #263244;
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
+      overflow: hidden;
+    }
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      width: 100vw;
+      padding: 8px 12px;
+      gap: 8px;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px;
+      min-height: 44px;
+      background: #141b29;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 6px 10px;
+      flex-shrink: 0;
+    }
+    .header-left, .header-right {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .table-badge {
+      background: #1e293b;
+      border: 1px solid #334155;
+      color: #e2e8f0;
+      padding: 4px 12px;
+      border-radius: 6px;
+      font-weight: 700;
+      font-size: 15px;
+      cursor: pointer;
+    }
+    .set-indicator {
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--serve);
+      letter-spacing: 0.05em;
+    }
+    .btn {
+      background: #1e293b;
+      border: 1px solid #334155;
+      color: var(--text);
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn:active {
+      transform: scale(0.96);
+    }
+    .btn.active-toggle {
+      background: #0369a1;
+      border-color: #38bdf8;
+      color: #fff;
+    }
+    .btn.connected-toggle {
+      background: #15803d;
+      border-color: #22c55e;
+      color: #fff;
+    }
+    .monitor-only {
+      display: none;
+    }
+    body.monitor-mode .monitor-only {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    body.monitor-mode .referee-only {
+      display: none !important;
+    }
+    body.monitor-mode .player-panel,
+    body.monitor-mode .table-badge {
+      cursor: default;
+    }
+    body.monitor-mode .score-display {
+      font-size: clamp(110px, 30vh, 280px);
+    }
+    .btn-danger {
+      border-color: #7f1d1d;
+      color: #fca5a5;
+    }
+    .board {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      gap: 10px;
+      flex: 1;
+      min-height: 0;
+    }
+    .player-panel {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      border-radius: 14px;
+      padding: 12px;
+      position: relative;
+      border: 2px solid var(--border);
+      cursor: pointer;
+    }
+    .player-panel.left {
+      background: var(--panel-a);
+      border-color: rgba(56, 189, 248, 0.35);
+    }
+    .player-panel.right {
+      background: var(--panel-b);
+      border-color: rgba(251, 113, 133, 0.35);
+    }
+    .player-panel.player-a {
+      background: var(--panel-a);
+      border-color: rgba(56, 189, 248, 0.35);
+    }
+    .player-panel.player-b {
+      background: var(--panel-b);
+      border-color: rgba(251, 113, 133, 0.35);
+    }
+    .player-header {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      z-index: 2;
+    }
+    .player-name {
+      font-size: clamp(18px, 3vw, 28px);
+      font-weight: 800;
+      padding: 4px 10px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.07);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 70%;
+    }
+    .serve-badge {
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--muted);
+      border: 1px solid transparent;
+    }
+    .serve-badge.active {
+      background: var(--serve);
+      color: #0f172a;
+      box-shadow: 0 0 14px rgba(250, 204, 21, 0.6);
+    }
+    .score-display {
+      font-size: clamp(96px, 24vh, 230px);
+      font-weight: 900;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.03em;
+    }
+    .left .score-display { color: #e0f2fe; }
+    .right .score-display { color: #ffe4e6; }
+    .player-panel.player-a .score-display { color: #e0f2fe; }
+    .player-panel.player-b .score-display { color: #ffe4e6; }
+    .player-footer {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 2;
+    }
+    .minus-btn {
+      background: rgba(15, 23, 42, 0.7);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: #cbd5e1;
+      font-size: 16px;
+      font-weight: 700;
+      padding: 6px 16px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .tap-hint {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .center-col {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 12px;
+      min-width: 110px;
+    }
+    .games-box {
+      background: #141b29;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 14px;
+      text-align: center;
+      width: 100%;
+    }
+    .games-label {
+      font-size: 11px;
+      color: var(--muted);
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+    .games-score {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      font-size: clamp(32px, 6vh, 52px);
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+    }
+    .games-score .g-left { color: var(--accent-a); }
+    .games-score .g-right { color: var(--accent-b); }
+    .game-ctrl {
+      display: flex;
+      gap: 6px;
+      margin-top: 6px;
+      justify-content: center;
+    }
+    .mini-btn {
+      background: #1e293b;
+      border: 1px solid #334155;
+      color: #e2e8f0;
+      font-size: 12px;
+      padding: 3px 8px;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+    /* スマホ画面に合わせたコンパクト設定モーダル */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.78);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+      padding: 10px;
+    }
+    .modal-backdrop.open {
+      display: flex;
+    }
+    .modal {
+      background: #161f30;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 14px 16px;
+      width: min(92vw, 380px);
+      max-height: 92dvh;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .modal h2 {
+      margin: 0;
+      font-size: 16px;
+    }
+    .modal-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .field label {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .field input, .field select {
+      background: #0f172a;
+      border: 1px solid #334155;
+      color: var(--text);
+      padding: 7px 10px;
+      border-radius: 6px;
+      font-size: 15px;
+      user-select: text;
+    }
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 4px;
+    }
+    .modal-actions .btn {
+      padding: 8px 14px;
+      font-size: 14px;
+    }
+    .help-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .help-list li {
+      background: #0f172a;
+      border: 1px solid #263244;
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 13px;
+      line-height: 1.55;
+    }
+    .help-list strong {
+      display: block;
+      margin-bottom: 2px;
+      color: #38bdf8;
+      font-size: 14px;
+    }
+    @media (max-height: 480px) {
+      .modal {
+        width: min(94vw, 480px);
+        padding: 10px 14px;
+        gap: 8px;
+      }
+      .modal-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+      .modal h2 {
+        font-size: 14px;
+      }
+      .field label {
+        font-size: 11px;
+      }
+      .field input, .field select {
+        padding: 5px 8px;
+        font-size: 14px;
+      }
+    }
+    .btn-primary {
+      background: #0284c7;
+      border-color: #0369a1;
+      color: #fff;
+    }
+    .banner {
+      position: fixed;
+      inset: 0;
+      background: rgba(11, 15, 23, 0.94);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      z-index: 40;
+      text-align: center;
+      padding: 16px;
+      overflow-y: auto;
+    }
+    .banner.open {
+      display: flex;
+    }
+    .banner h2 {
+      font-size: clamp(24px, 5vw, 40px);
+      margin: 0;
+      color: var(--serve);
+    }
+    .banner p {
+      font-size: 18px;
+      margin: 0;
+      color: #e2e8f0;
+    }
+    .banner-result {
+      background: #141b29;
+      border: 1px solid #334155;
+      border-radius: 14px;
+      padding: 14px 18px;
+      width: min(92vw, 520px);
+      max-height: 62dvh;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    body.monitor-mode .banner-result {
+      width: min(90vw, 720px);
+      max-height: 75dvh;
+      padding: 20px 28px;
+      gap: 12px;
+    }
+    .banner-compare-row {
+      display: grid;
+      grid-template-columns: 1fr minmax(88px, auto) 1fr;
+      align-items: center;
+      gap: 10px;
+      padding: 4px 0;
+    }
+    body.monitor-mode .banner-compare-row {
+      grid-template-columns: 1fr minmax(140px, auto) 1fr;
+      padding: 6px 0;
+    }
+    .banner-player {
+      font-size: clamp(16px, 2.8vw, 24px);
+      font-weight: 800;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    body.monitor-mode .banner-player {
+      font-size: clamp(22px, 3.2vw, 32px);
+    }
+    .banner-player.left-color { color: #e0f2fe; }
+    .banner-player.right-color { color: #ffe4e6; }
+    .banner-mid-label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      letter-spacing: 0.05em;
+    }
+    body.monitor-mode .banner-mid-label {
+      font-size: 16px;
+    }
+    .banner-sets-total {
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      padding: 8px 0;
+    }
+    .banner-num {
+      font-size: clamp(32px, 6.5vh, 56px);
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+    }
+    .banner-num.g-left { color: var(--accent-a); }
+    .banner-num.g-right { color: var(--accent-b); }
+    .banner-history-vertical {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .banner-set-row {
+      border-radius: 8px;
+      padding: 4px 8px;
+      background: rgba(15, 23, 42, 0.55);
+    }
+    .banner-set-row.latest {
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+    .banner-pt {
+      font-size: clamp(18px, 3.2vh, 26px);
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      color: var(--muted);
+    }
+    body.monitor-mode .banner-pt {
+      font-size: clamp(24px, 4.2vh, 36px);
+    }
+    .banner-pt.win {
+      color: #f8fafc;
+    }
+    .change-toast {
+      position: fixed;
+      top: 64px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-12px);
+      background: #facc15;
+      color: #0f172a;
+      font-weight: 900;
+      font-size: clamp(14px, 2.5vw, 22px);
+      padding: 10px 20px;
+      border-radius: 999px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+      z-index: 60;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      white-space: nowrap;
+    }
+    .change-toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+    .banner-btns {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .banner-btns .btn {
+      font-size: 16px;
+      padding: 12px 20px;
+    }
+    .code-box {
+      background: #0f172a;
+      border: 1px solid #38bdf8;
+      border-radius: 10px;
+      padding: 10px 14px;
+      text-align: center;
+      font-size: 32px;
+      font-weight: 900;
+      letter-spacing: 0.2em;
+      color: #38bdf8;
+      font-variant-numeric: tabular-nums;
+      user-select: text;
+    }
+    .qr-wrap {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: #fff;
+      padding: 10px;
+      border-radius: 10px;
+      margin: 0 auto;
+    }
+    .qr-wrap svg {
+      display: block;
+      width: 176px;
+      height: 176px;
+    }
+    .sync-note {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.5;
+      margin: 0;
+    }
+    .sync-status {
+      font-size: 13px;
+      font-weight: 700;
+      color: #e2e8f0;
+      text-align: center;
+      margin: 0;
+    }
+    @media (orientation: portrait) {
+      .board {
+        grid-template-columns: 1fr;
+        grid-template-rows: 1fr auto 1fr;
+      }
+      .center-col {
+        flex-direction: row;
+      }
+      .score-display {
+        font-size: clamp(72px, 16vh, 140px);
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app" id="appRoot">
+    <header>
+      <div class="header-left">
+        <button class="table-badge" id="tableBadge" onclick="openSettings()">第1台</button>
+        <span class="set-indicator" id="setIndicator">第 1 セット</span>
+      </div>
+      <div class="header-right">
+        <button class="btn referee-only" id="connectMonitorBtn" onclick="openConnectModal()">モニター連携</button>
+        <button class="btn referee-only" id="monitorWaitBtn" onclick="startMonitorMode()">モニター待機</button>
+        <button class="btn referee-only" id="outputMirrorBtn" onclick="toggleOutputMirror()">左右反転</button>
+        <button class="btn referee-only" onclick="undo()">1点戻す</button>
+        <button class="btn referee-only" onclick="swapSides()">コート交代</button>
+        <button class="btn referee-only" onclick="openSettings()">設定</button>
+        <button class="btn btn-danger referee-only" onclick="confirmReset()">リセット</button>
+        <button class="btn referee-only" onclick="openHelp()">ヘルプ</button>
+
+        <button class="btn monitor-only" id="monitorStatusBtn" onclick="openMonitorWaitModal()">待機中</button>
+        <button class="btn monitor-only" id="monitorMirrorBtn" onclick="toggleMonitorMirror()">左右反転</button>
+        <button class="btn btn-danger monitor-only" onclick="exitMonitorMode()">通常に戻る</button>
+      </div>
+    </header>
+
+    <main class="board">
+      <section class="player-panel left" id="panelLeft" onclick="addPointSlot('left')">
+        <div class="player-header">
+          <div class="player-name" id="nameLeft" onclick="event.stopPropagation(); openSettings()">プレイヤーA</div>
+          <div class="serve-badge" id="serveLeft" onclick="event.stopPropagation(); setServeSlot('left')">SERVE</div>
+        </div>
+        <div class="score-display" id="scoreLeft">0</div>
+        <div class="player-footer">
+          <button class="minus-btn referee-only" onclick="event.stopPropagation(); subPointSlot('left')">-1</button>
+          <span class="tap-hint referee-only">画面タップで +1</span>
+        </div>
+      </section>
+
+      <aside class="center-col">
+        <div class="games-box">
+          <div class="games-label">SETS (ゲーム数)</div>
+          <div class="games-score">
+            <span class="g-left" id="gamesLeft">0</span>
+            <span>-</span>
+            <span class="g-right" id="gamesRight">0</span>
+          </div>
+          <div class="game-ctrl referee-only">
+            <button class="mini-btn" onclick="adjustGamesSlot('left', 1)">左+1</button>
+            <button class="mini-btn" onclick="adjustGamesSlot('right', 1)">右+1</button>
+          </div>
+        </div>
+        <button class="btn referee-only" style="width:100%;" onclick="nextSetManual()">次のセットへ</button>
+      </aside>
+
+      <section class="player-panel right" id="panelRight" onclick="addPointSlot('right')">
+        <div class="player-header">
+          <div class="player-name" id="nameRight" onclick="event.stopPropagation(); openSettings()">プレイヤーB</div>
+          <div class="serve-badge" id="serveRight" onclick="event.stopPropagation(); setServeSlot('right')">SERVE</div>
+        </div>
+        <div class="score-display" id="scoreRight">0</div>
+        <div class="player-footer">
+          <button class="minus-btn referee-only" onclick="event.stopPropagation(); subPointSlot('right')">-1</button>
+          <span class="tap-hint referee-only">画面タップで +1</span>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 設定モーダル（背景タップで閉じる） -->
+  <div class="modal-backdrop" id="settingsModal" onclick="if(event.target === this) closeSettings()">
+    <div class="modal">
+      <h2>卓球台・プレイヤー設定</h2>
+      <div class="modal-grid">
+        <div class="field">
+          <label>卓球台番号・コート名</label>
+          <input type="text" id="inputTable" placeholder="例：第1台" />
+        </div>
+        <div class="field">
+          <label>試合形式</label>
+          <select id="inputMatchFormat">
+            <option value="3">5ゲームマッチ（3先取）</option>
+            <option value="2">3ゲームマッチ（2先取）</option>
+            <option value="4">7ゲームマッチ（4先取）</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>左側プレイヤー名</label>
+          <input type="text" id="inputLeftName" placeholder="プレイヤーA" />
+        </div>
+        <div class="field">
+          <label>右側プレイヤー名</label>
+          <input type="text" id="inputRightName" placeholder="プレイヤーB" />
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn" onclick="closeSettings()">キャンセル</button>
+        <button class="btn btn-primary" onclick="saveSettings()">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- リセット選択モーダル -->
+  <div class="modal-backdrop" id="resetModal" onclick="if(event.target === this) closeResetModal()">
+    <div class="modal">
+      <h2>リセット対象を選択</h2>
+      <p class="sync-note">現在のセットだけを0-0にするか、プレイヤー名と試合全体を初期状態に戻します。</p>
+      <div class="modal-actions">
+        <button class="btn" onclick="closeResetModal()">キャンセル</button>
+        <button class="btn" onclick="resetCurrentSet()">現在のセットのみ</button>
+        <button class="btn btn-danger" onclick="resetMatch()">名前・試合をリセット</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 操作ヘルプモーダル -->
+  <div class="modal-backdrop" id="helpModal" onclick="if(event.target === this) closeHelp()">
+    <div class="modal">
+      <h2>卓球スコアボード ヘルプ</h2>
+      <ul class="help-list">
+        <li><strong>得点を追加・減らす</strong>プレイヤーの表示パネルをタップすると1点追加します。「-1」で1点だけ戻せます。</li>
+        <li><strong>プレイヤー名と試合形式</strong>「設定」またはプレイヤー名をタップして変更できます。試合形式は2、3、4本先取を選べます。</li>
+        <li><strong>サーブ表示</strong>「SERVE」をタップするとサーブ権を切り替えられます。得点入力時にはサーブ順も自動計算されます。</li>
+        <li><strong>セット間のコート交代</strong>「コート交代」またはセット終了後の「コート交代して次のセットへ」を使います。プレイヤーAは青、プレイヤーBは赤で固定表示されます。</li>
+        <li><strong>セットを修正・リセット</strong>「1点戻す」で直前の操作を取り消せます。「リセット」では現在のセットだけ、または名前を含む試合全体を選べます。</li>
+        <li><strong>モニター連携</strong>PCをモニター待機にしてコードまたはQRを発行し、スマホ審判側で「モニター連携」から接続できます。</li>
+        <li><strong>左右反転</strong>審判側モニターの表示位置に合わせて「左右反転」を切り替えます。モニター側では専用の左右反転ボタンを使います。</li>
+      </ul>
+      <div class="modal-actions">
+        <button class="btn btn-primary" onclick="closeHelp()">閉じる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ゲームセット / 試合終了バナー -->
+  <div class="banner" id="gameBanner">
+    <h2 id="bannerTitle">第1セット終了！</h2>
+    <div class="banner-result">
+      <div class="banner-compare-row">
+        <div class="banner-player left-color" id="bannerLeftName">プレイヤーA</div>
+        <div class="banner-mid-label">VS</div>
+        <div class="banner-player right-color" id="bannerRightName">プレイヤーB</div>
+      </div>
+      <div class="banner-compare-row banner-sets-total">
+        <div class="banner-num g-left" id="bannerLeftGames">1</div>
+        <div class="banner-mid-label">セット数</div>
+        <div class="banner-num g-right" id="bannerRightGames">0</div>
+      </div>
+      <div class="banner-history-vertical" id="bannerHistory"></div>
+    </div>
+    <div class="banner-btns referee-only">
+      <button class="btn btn-primary" id="bannerNextBtn" onclick="proceedNextSet()">コート交代して次のセットへ</button>
+      <button class="btn" onclick="closeBanner()">画面に戻る（修正）</button>
+      <button class="btn btn-danger" onclick="resetMatch()">新しい試合を開始</button>
+    </div>
+  </div>
+
+  <!-- 5点先取チェンジコート通知 -->
+  <div class="change-toast" id="changeToast"></div>
+
+  <!-- モニター待機モーダル（PC側） -->
+  <div class="modal-backdrop" id="monitorWaitModal" onclick="if(event.target === this) closeMonitorWaitModal()">
+    <div class="modal">
+      <h2>モニター表示モード（接続待機）</h2>
+      <p class="sync-status" id="monitorWaitStatus">接続コードを発行しています...</p>
+      <div class="code-box" id="monitorCodeDisplay">----</div>
+      <div class="qr-wrap" id="qrContainer" style="display:none;"></div>
+      <p class="sync-note" id="monitorWaitNote">
+        スマホの「モニター連携」から上の4桁コードを入力するか、QRコードを読み取ってください。モニター側は自動で左右反転表示になります。
+      </p>
+      <div class="modal-actions">
+        <button class="btn" id="copyMonitorUrlBtn" onclick="copyMonitorLink()" style="display:none;">連携URLをコピー</button>
+        <button class="btn btn-primary" onclick="closeMonitorWaitModal()">表示画面へ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- スマホ連携モーダル（審判スマホ側） -->
+  <div class="modal-backdrop" id="connectModal" onclick="if(event.target === this) closeConnectModal()">
+    <div class="modal">
+      <h2>モニターと連携（スマホ審判用）</h2>
+      <div class="field">
+        <label>PC（モニター）に表示された4桁コード</label>
+        <input type="text" id="inputConnectCode" inputmode="numeric" maxlength="6" placeholder="例：4829" onkeydown="if(event.key==='Enter') submitConnectCode()" />
+      </div>
+      <p class="sync-status" id="connectStatus"></p>
+      <p class="sync-note">
+        スマホは審判目線のまま操作し、PC側のモニターに自動で左右反転して表示します。
+      </p>
+      <div class="modal-actions">
+        <button class="btn btn-danger" id="disconnectMonitorBtn" onclick="disconnectFromMonitor()" style="display:none;">連携解除</button>
+        <button class="btn" onclick="closeConnectModal()">閉じる</button>
+        <button class="btn btn-primary" onclick="submitConnectCode()">接続</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+  <script>
+    const STORAGE_KEY = 'tt_scoreboard_v1';
+    const PEER_PREFIX = 'ttsb-v1-';
+    const DEFAULT_LEFT_NAME = 'プレイヤーA';
+    const DEFAULT_RIGHT_NAME = 'プレイヤーB';
+    let state = {
+      tableName: '第1台',
+      leftName: DEFAULT_LEFT_NAME,
+      rightName: DEFAULT_RIGHT_NAME,
+      leftPlayerId: 'a',
+      rightPlayerId: 'b',
+      scoreLeft: 0,
+      scoreRight: 0,
+      gamesLeft: 0,
+      gamesRight: 0,
+      initialServer: 'left',
+      currentServer: 'left',
+      winGames: 3,
+      outputMirror: false,
+      setHistory: [],
+      decidingSwapDone: false
+    };
+    let historyStack = [];
+    let wakeLock = null;
+    let isBannerOpen = false;
+    let toastTimer = null;
+
+    // 端末連携（スマホ審判 ⇔ PCモニター）状態
+    let appMode = 'referee'; // 'referee' | 'monitor'
+    let monitorMirror = true; // モニター側はデフォルト左右反転
+    let peer = null;
+    let peerConn = null;
+    let syncChannel = null;
+    let monitorCode = '';
+    let connectedMonitorCode = '';
+    let peerConnected = false;
+    let bcConnected = false;
+    let connectTimeoutId = null;
+
+    async function requestWakeLock() {
+      try {
+        if ('wakeLock' in navigator && !wakeLock) {
+          wakeLock = await navigator.wakeLock.request('screen');
+          wakeLock.addEventListener('release', () => { wakeLock = null; });
+        }
+      } catch (e) {}
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        requestWakeLock();
+        if (appMode === 'referee' && connectedMonitorCode && (!peerConn || !peerConn.open)) {
+          connectToMonitor(connectedMonitorCode, true);
+        }
+      }
+    });
+
+    function loadState() {
+      const params = new URLSearchParams(window.location.search);
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        try {
+          state = { ...state, ...JSON.parse(saved) };
+        } catch (e) {}
+      }
+      if (!Array.isArray(state.setHistory)) state.setHistory = [];
+      if (!state.leftPlayerId) state.leftPlayerId = 'a';
+      if (!state.rightPlayerId) state.rightPlayerId = 'b';
+      if (params.get('table')) {
+        state.tableName = params.get('table');
+      }
+      render();
+
+      const modeParam = params.get('mode');
+      const connectParam = params.get('connect');
+      if (modeParam === 'monitor') {
+        startMonitorMode();
+      } else if (connectParam) {
+        document.getElementById('inputConnectCode').value = connectParam;
+        document.getElementById('connectModal').classList.add('open');
+        connectToMonitor(connectParam, false);
+      }
+    }
+
+    function saveState() {
+      if (appMode === 'monitor') return;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      sendSyncToMonitor();
+    }
+
+    function isMirroredView() {
+      return appMode === 'monitor' ? monitorMirror : !!state.outputMirror;
+    }
+
+    function slotToSide(slot) {
+      if (!isMirroredView()) return slot;
+      return slot === 'left' ? 'right' : 'left';
+    }
+
+    function toggleOutputMirror() {
+      if (appMode === 'monitor') return;
+      state.outputMirror = !state.outputMirror;
+      saveState();
+      render();
+    }
+
+    function toggleMonitorMirror() {
+      if (appMode !== 'monitor') return;
+      monitorMirror = !monitorMirror;
+      render();
+    }
+
+    function pushHistory() {
+      historyStack.push(JSON.stringify(state));
+      if (historyStack.length > 30) historyStack.shift();
+    }
+
+    function undo() {
+      if (appMode === 'monitor' || historyStack.length === 0) return;
+      const { outputMirror } = state;
+      state = JSON.parse(historyStack.pop());
+      state.outputMirror = outputMirror;
+      isBannerOpen = false;
+      saveState();
+      render();
+    }
+
+    function recalcServer() {
+      const total = state.scoreLeft + state.scoreRight;
+      const other = state.initialServer === 'left' ? 'right' : 'left';
+      if (state.scoreLeft >= 10 && state.scoreRight >= 10) {
+        const extra = total - 20;
+        state.currentServer = (extra % 2 === 0) ? state.initialServer : other;
+      } else {
+        const turn = Math.floor(total / 2);
+        state.currentServer = (turn % 2 === 0) ? state.initialServer : other;
+      }
+    }
+
+    function setServeSlot(slot) {
+      if (appMode === 'monitor') return;
+      setServe(slotToSide(slot));
+    }
+
+    function setServe(side) {
+      if (appMode === 'monitor') return;
+      requestWakeLock();
+      pushHistory();
+      state.currentServer = side;
+      const total = state.scoreLeft + state.scoreRight;
+      const other = side === 'left' ? 'right' : 'left';
+      if (state.scoreLeft >= 10 && state.scoreRight >= 10) {
+        const extra = total - 20;
+        state.initialServer = (extra % 2 === 0) ? side : other;
+      } else {
+        const turn = Math.floor(total / 2);
+        state.initialServer = (turn % 2 === 0) ? side : other;
+      }
+      saveState();
+      render();
+    }
+
+    function addPointSlot(slot) {
+      if (appMode === 'monitor') return;
+      addPoint(slotToSide(slot));
+    }
+
+    function isDecidingSet() {
+      return state.gamesLeft === state.winGames - 1 && state.gamesRight === state.winGames - 1;
+    }
+
+    function showChangeToast(message) {
+      const el = document.getElementById('changeToast');
+      if (!el) return;
+      el.textContent = message;
+      el.classList.add('show');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.classList.remove('show');
+      }, 3200);
+    }
+
+    function addPoint(side) {
+      if (appMode === 'monitor') return;
+      requestWakeLock();
+      pushHistory();
+      if (side === 'left') state.scoreLeft++;
+      else state.scoreRight++;
+      recalcServer();
+
+      let swappedAtFive = false;
+      if (isDecidingSet() && !state.decidingSwapDone && (state.scoreLeft >= 5 || state.scoreRight >= 5)) {
+        swapSidesData();
+        state.decidingSwapDone = true;
+        swappedAtFive = true;
+      }
+
+      saveState();
+      render();
+      if (swappedAtFive) {
+        showChangeToast('最終セット 5点先取：チェンジコート');
+      }
+      checkSetWin();
+    }
+
+    function subPointSlot(slot) {
+      if (appMode === 'monitor') return;
+      subPoint(slotToSide(slot));
+    }
+
+    function subPoint(side) {
+      if (appMode === 'monitor') return;
+      requestWakeLock();
+      if (side === 'left' && state.scoreLeft > 0) {
+        pushHistory();
+        state.scoreLeft--;
+      } else if (side === 'right' && state.scoreRight > 0) {
+        pushHistory();
+        state.scoreRight--;
+      } else {
+        return;
+      }
+      recalcServer();
+      saveState();
+      render();
+    }
+
+    function checkSetWin() {
+      const l = state.scoreLeft;
+      const r = state.scoreRight;
+      if ((l >= 11 || r >= 11) && Math.abs(l - r) >= 2) {
+        isBannerOpen = true;
+        render();
+        sendSyncToMonitor();
+      }
+    }
+
+    function proceedNextSet() {
+      if (appMode === 'monitor') return;
+      pushHistory();
+      if (!Array.isArray(state.setHistory)) state.setHistory = [];
+      state.setHistory.push({
+        scoreLeft: state.scoreLeft,
+        scoreRight: state.scoreRight
+      });
+      if (state.scoreLeft > state.scoreRight) state.gamesLeft++;
+      else if (state.scoreRight > state.scoreLeft) state.gamesRight++;
+
+      state.scoreLeft = 0;
+      state.scoreRight = 0;
+      swapSidesData();
+      state.initialServer = state.initialServer === 'left' ? 'right' : 'left';
+      state.currentServer = state.initialServer;
+      state.decidingSwapDone = false;
+
+      isBannerOpen = false;
+      saveState();
+      render();
+    }
+
+    function nextSetManual() {
+      if (appMode === 'monitor') return;
+      if (!confirm('現在のセットを終了してコート交代・次のセットへ進みますか？')) return;
+      proceedNextSet();
+    }
+
+    function swapSidesData() {
+      [state.leftName, state.rightName] = [state.rightName, state.leftName];
+      [state.leftPlayerId, state.rightPlayerId] = [state.rightPlayerId, state.leftPlayerId];
+      [state.scoreLeft, state.scoreRight] = [state.scoreRight, state.scoreLeft];
+      [state.gamesLeft, state.gamesRight] = [state.gamesRight, state.gamesLeft];
+      if (Array.isArray(state.setHistory)) {
+        state.setHistory = state.setHistory.map((s) => ({
+          scoreLeft: s.scoreRight,
+          scoreRight: s.scoreLeft
+        }));
+      }
+      state.initialServer = state.initialServer === 'left' ? 'right' : 'left';
+      state.currentServer = state.currentServer === 'left' ? 'right' : 'left';
+    }
+
+    function swapSides() {
+      if (appMode === 'monitor') return;
+      pushHistory();
+      swapSidesData();
+      saveState();
+      render();
+    }
+
+    function adjustGamesSlot(slot, delta) {
+      if (appMode === 'monitor') return;
+      adjustGames(slotToSide(slot), delta);
+    }
+
+    function adjustGames(side, delta) {
+      if (appMode === 'monitor') return;
+      pushHistory();
+      if (side === 'left') state.gamesLeft = Math.max(0, state.gamesLeft + delta);
+      else state.gamesRight = Math.max(0, state.gamesRight + delta);
+      saveState();
+      render();
+    }
+
+    function confirmReset() {
+      if (appMode === 'monitor') return;
+      document.getElementById('resetModal').classList.add('open');
+    }
+
+    function closeResetModal() {
+      document.getElementById('resetModal').classList.remove('open');
+    }
+
+    function openHelp() {
+      if (appMode === 'monitor') return;
+      document.getElementById('helpModal').classList.add('open');
+    }
+
+    function closeHelp() {
+      document.getElementById('helpModal').classList.remove('open');
+    }
+
+    function resetCurrentSet() {
+      if (appMode === 'monitor') return;
+      pushHistory();
+      state.scoreLeft = 0;
+      state.scoreRight = 0;
+      state.currentServer = state.initialServer;
+      state.decidingSwapDone = false;
+      isBannerOpen = false;
+      closeResetModal();
+      saveState();
+      render();
+    }
+
+    function resetMatch() {
+      if (appMode === 'monitor') return;
+      pushHistory();
+      state.scoreLeft = 0;
+      state.scoreRight = 0;
+      state.gamesLeft = 0;
+      state.gamesRight = 0;
+      state.leftName = DEFAULT_LEFT_NAME;
+      state.rightName = DEFAULT_RIGHT_NAME;
+      state.leftPlayerId = 'a';
+      state.rightPlayerId = 'b';
+      state.initialServer = 'left';
+      state.currentServer = 'left';
+      state.setHistory = [];
+      state.decidingSwapDone = false;
+      isBannerOpen = false;
+      closeResetModal();
+      saveState();
+      render();
+    }
+
+    function closeBanner() {
+      isBannerOpen = false;
+      render();
+      sendSyncToMonitor();
+    }
+
+    function openSettings() {
+      if (appMode === 'monitor') return;
+      const visualLeft = slotToSide('left');
+      const inputLeft = document.getElementById('inputLeftName');
+      const inputRight = document.getElementById('inputRightName');
+      document.getElementById('inputTable').value = state.tableName;
+      inputLeft.value = visualLeft === 'left' ? state.leftName : state.rightName;
+      inputRight.value = visualLeft === 'left' ? state.rightName : state.leftName;
+      inputLeft.placeholder = visualLeft === 'left' ? DEFAULT_LEFT_NAME : DEFAULT_RIGHT_NAME;
+      inputRight.placeholder = visualLeft === 'left' ? DEFAULT_RIGHT_NAME : DEFAULT_LEFT_NAME;
+      document.getElementById('inputMatchFormat').value = String(state.winGames);
+      document.getElementById('settingsModal').classList.add('open');
+    }
+
+    function closeSettings() {
+      document.getElementById('settingsModal').classList.remove('open');
+    }
+
+    function saveSettings() {
+      if (appMode === 'monitor') return;
+      pushHistory();
+      state.tableName = document.getElementById('inputTable').value.trim() || '第1台';
+      const leftInput = document.getElementById('inputLeftName').value.trim();
+      const rightInput = document.getElementById('inputRightName').value.trim();
+      if (slotToSide('left') === 'left') {
+        state.leftName = leftInput || DEFAULT_LEFT_NAME;
+        state.rightName = rightInput || DEFAULT_RIGHT_NAME;
+      } else {
+        state.rightName = leftInput || DEFAULT_RIGHT_NAME;
+        state.leftName = rightInput || DEFAULT_LEFT_NAME;
+      }
+      state.winGames = parseInt(document.getElementById('inputMatchFormat').value, 10) || 3;
+      closeSettings();
+      saveState();
+      render();
+    }
+
+    function getSideView(side) {
+      if (side === 'left') {
+        const playerId = state.leftPlayerId || 'a';
+        return {
+          name: state.leftName,
+          score: state.scoreLeft,
+          games: state.gamesLeft,
+          isServing: state.currentServer === 'left',
+          panelClass: 'left',
+          colorClass: `player-${playerId}`,
+          gamesClass: playerId === 'b' ? 'g-right' : 'g-left'
+        };
+      }
+      const playerId = state.rightPlayerId || 'b';
+      return {
+        name: state.rightName,
+        score: state.scoreRight,
+        games: state.gamesRight,
+        isServing: state.currentServer === 'right',
+        panelClass: 'right',
+        colorClass: `player-${playerId}`,
+        gamesClass: playerId === 'b' ? 'g-right' : 'g-left'
+      };
+    }
+
+    // --- 端末間同期ロジック ---
+    function generateRoomCode() {
+      return String(Math.floor(1000 + Math.random() * 9000));
+    }
+
+    function getSyncPayload() {
+      return {
+        tableName: state.tableName,
+        leftName: state.leftName,
+        rightName: state.rightName,
+        leftPlayerId: state.leftPlayerId,
+        rightPlayerId: state.rightPlayerId,
+        scoreLeft: state.scoreLeft,
+        scoreRight: state.scoreRight,
+        gamesLeft: state.gamesLeft,
+        gamesRight: state.gamesRight,
+        initialServer: state.initialServer,
+        currentServer: state.currentServer,
+        winGames: state.winGames,
+        setHistory: state.setHistory || [],
+        decidingSwapDone: !!state.decidingSwapDone,
+        bannerOpen: isBannerOpen
+      };
+    }
+
+    function applyRemoteSync(payload) {
+      if (appMode !== 'monitor' || !payload) return;
+      const prevDecidingSwapDone = !!state.decidingSwapDone;
+      state.tableName = payload.tableName || '第1台';
+      state.leftName = payload.leftName || DEFAULT_LEFT_NAME;
+      state.rightName = payload.rightName || DEFAULT_RIGHT_NAME;
+      state.leftPlayerId = payload.leftPlayerId === 'b' ? 'b' : 'a';
+      state.rightPlayerId = payload.rightPlayerId === 'a' ? 'a' : 'b';
+      state.scoreLeft = Number(payload.scoreLeft) || 0;
+      state.scoreRight = Number(payload.scoreRight) || 0;
+      state.gamesLeft = Number(payload.gamesLeft) || 0;
+      state.gamesRight = Number(payload.gamesRight) || 0;
+      state.initialServer = payload.initialServer === 'right' ? 'right' : 'left';
+      state.currentServer = payload.currentServer === 'right' ? 'right' : 'left';
+      state.winGames = Number(payload.winGames) || 3;
+      state.setHistory = Array.isArray(payload.setHistory) ? payload.setHistory : [];
+      state.decidingSwapDone = !!payload.decidingSwapDone;
+      isBannerOpen = !!payload.bannerOpen;
+      render();
+      if (!prevDecidingSwapDone && state.decidingSwapDone) {
+        showChangeToast('最終セット 5点先取：チェンジコート');
+      }
+    }
+
+    function sendSyncToMonitor() {
+      if (appMode !== 'referee') return;
+      const msg = { type: 'sync', payload: getSyncPayload() };
+      if (peerConn && peerConn.open) {
+        try { peerConn.send(msg); } catch (e) {}
+      }
+      if (syncChannel) {
+        try { syncChannel.postMessage(msg); } catch (e) {}
+      }
+    }
+
+    function cleanupConnections() {
+      if (connectTimeoutId) {
+        clearTimeout(connectTimeoutId);
+        connectTimeoutId = null;
+      }
+      if (peerConn) {
+        try { peerConn.close(); } catch (e) {}
+        peerConn = null;
+      }
+      if (peer) {
+        try { peer.destroy(); } catch (e) {}
+        peer = null;
+      }
+      if (syncChannel) {
+        try { syncChannel.close(); } catch (e) {}
+        syncChannel = null;
+      }
+      peerConnected = false;
+      bcConnected = false;
+    }
+
+    function getMonitorConnectUrl(code) {
+      const url = new URL(window.location.href);
+      url.search = '';
+      url.searchParams.set('connect', code);
+      return url.toString();
+    }
+
+    function updateMonitorWaitModal(code) {
+      document.getElementById('monitorCodeDisplay').textContent = code || '----';
+      const qrContainer = document.getElementById('qrContainer');
+      const copyBtn = document.getElementById('copyMonitorUrlBtn');
+      const noteEl = document.getElementById('monitorWaitNote');
+      const isWebUrl = location.protocol === 'http:' || location.protocol === 'https:';
+
+      if (code && isWebUrl && typeof qrcode !== 'undefined') {
+        try {
+          const qr = qrcode(0, 'M');
+          qr.addData(getMonitorConnectUrl(code));
+          qr.make();
+          qrContainer.innerHTML = qr.createSvgTag(4, 4);
+          qrContainer.style.display = 'flex';
+          copyBtn.style.display = 'inline-block';
+          noteEl.textContent = 'スマホでQRコードを読み取るか、「モニター連携」から上の4桁コードを入力してください。モニター側は自動で左右反転表示になります。';
+        } catch (e) {
+          qrContainer.style.display = 'none';
+          copyBtn.style.display = 'none';
+        }
+      } else {
+        qrContainer.style.display = 'none';
+        copyBtn.style.display = 'none';
+        noteEl.textContent = isWebUrl
+          ? 'スマホの「モニター連携」から上の4桁コードを入力してください。モニター側は自動で左右反転表示になります。'
+          : 'ローカルファイル(file://)で開いているため、スマホの「モニター連携」から上の4桁コードを入力してください（ネット接続時）。同じPCの別タブ確認時はそのまま連動します。';
+      }
+    }
+
+    function setupBroadcastChannel(code) {
+      if (!('BroadcastChannel' in window) || !code) return;
+      if (syncChannel) {
+        try { syncChannel.close(); } catch (e) {}
+      }
+      try {
+        syncChannel = new BroadcastChannel('ttsb_bc_' + code);
+        syncChannel.onmessage = (ev) => {
+          const msg = ev.data;
+          if (!msg) return;
+          if (appMode === 'monitor') {
+            if (msg.type === 'hello' || msg.type === 'sync') {
+              bcConnected = true;
+              if (msg.payload) applyRemoteSync(msg.payload);
+              try { syncChannel.postMessage({ type: 'ack' }); } catch (e) {}
+              closeMonitorWaitModal();
+              render();
+            }
+          } else if (appMode === 'referee' && msg.type === 'ack') {
+            bcConnected = true;
+            closeConnectModal();
+            render();
+          }
+        };
+      } catch (e) {
+        syncChannel = null;
+      }
+    }
+
+    function initMonitorPeer(code, retries = 0) {
+      monitorCode = code;
+      updateMonitorWaitModal(code);
+      setupBroadcastChannel(code);
+
+      if (typeof Peer === 'undefined') {
+        document.getElementById('monitorWaitStatus').textContent = '外部通信ライブラリ未読込（同じPC内の別タブ連携のみ利用可能）';
+        render();
+        return;
+      }
+
+      document.getElementById('monitorWaitStatus').textContent = '接続コードを発行中...';
+      const p = new Peer(PEER_PREFIX + code);
+      peer = p;
+
+      p.on('open', () => {
+        if (peer !== p) return;
+        document.getElementById('monitorWaitStatus').textContent = 'スマホからの接続を待っています...';
+        render();
+      });
+
+      p.on('connection', (conn) => {
+        if (peer !== p) return;
+        if (peerConn && peerConn !== conn) {
+          try { peerConn.close(); } catch (e) {}
+        }
+        peerConn = conn;
+        conn.on('open', () => {
+          if (peerConn !== conn) return;
+          peerConnected = true;
+          document.getElementById('monitorWaitStatus').textContent = 'スマホと接続しました！';
+          closeMonitorWaitModal();
+          render();
+        });
+        conn.on('data', (msg) => {
+          if (msg && msg.type === 'sync') {
+            peerConnected = true;
+            applyRemoteSync(msg.payload);
+          }
+        });
+        conn.on('close', () => {
+          if (peerConn === conn) {
+            peerConn = null;
+            peerConnected = false;
+            render();
+          }
+        });
+      });
+
+      p.on('error', (err) => {
+        if (peer !== p) return;
+        if (err && err.type === 'unavailable-id' && retries < 5) {
+          try { p.destroy(); } catch (e) {}
+          initMonitorPeer(generateRoomCode(), retries + 1);
+          return;
+        }
+        document.getElementById('monitorWaitStatus').textContent = `通信待機エラー: ${err.type || '接続できませんでした'}`;
+      });
+    }
+
+    function startMonitorMode() {
+      cleanupConnections();
+      appMode = 'monitor';
+      monitorMirror = true;
+      connectedMonitorCode = '';
+      isBannerOpen = false;
+      document.body.classList.add('monitor-mode');
+      openMonitorWaitModal();
+      initMonitorPeer(generateRoomCode());
+      render();
+    }
+
+    function exitMonitorMode() {
+      cleanupConnections();
+      appMode = 'referee';
+      monitorCode = '';
+      isBannerOpen = false;
+      document.body.classList.remove('monitor-mode');
+      closeMonitorWaitModal();
+      loadState();
+    }
+
+    function openMonitorWaitModal() {
+      updateMonitorWaitModal(monitorCode);
+      document.getElementById('monitorWaitModal').classList.add('open');
+    }
+
+    function closeMonitorWaitModal() {
+      document.getElementById('monitorWaitModal').classList.remove('open');
+    }
+
+    function copyMonitorLink() {
+      if (!monitorCode) return;
+      const url = getMonitorConnectUrl(monitorCode);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(() => {
+          document.getElementById('monitorWaitStatus').textContent = '連携URLをコピーしました';
+        }).catch(() => {});
+      }
+    }
+
+    function openConnectModal() {
+      if (appMode === 'monitor') return;
+      document.getElementById('inputConnectCode').value = connectedMonitorCode;
+      document.getElementById('connectStatus').textContent = (peerConnected || bcConnected)
+        ? `モニター（${connectedMonitorCode}）と連携中です`
+        : '';
+      document.getElementById('disconnectMonitorBtn').style.display = connectedMonitorCode ? 'inline-block' : 'none';
+      document.getElementById('connectModal').classList.add('open');
+    }
+
+    function closeConnectModal() {
+      document.getElementById('connectModal').classList.remove('open');
+    }
+
+    function submitConnectCode() {
+      const code = document.getElementById('inputConnectCode').value.trim();
+      if (!code) {
+        document.getElementById('connectStatus').textContent = '4桁コードを入力してください';
+        return;
+      }
+      connectToMonitor(code, false);
+    }
+
+    function disconnectFromMonitor() {
+      cleanupConnections();
+      connectedMonitorCode = '';
+      document.getElementById('connectStatus').textContent = '連携を解除しました';
+      document.getElementById('disconnectMonitorBtn').style.display = 'none';
+      render();
+    }
+
+    function connectToMonitor(code, silent) {
+      cleanupConnections();
+      connectedMonitorCode = code;
+      setupBroadcastChannel(code);
+      if (syncChannel) {
+        try { syncChannel.postMessage({ type: 'hello', payload: getSyncPayload() }); } catch (e) {}
+      }
+
+      if (typeof Peer === 'undefined') {
+        if (!silent) {
+          document.getElementById('connectStatus').textContent = '外部通信ライブラリ未読込（同じPC内の別タブ連携のみ試行中）';
+        }
+        render();
+        return;
+      }
+
+      if (!silent) {
+        document.getElementById('connectStatus').textContent = `モニター (${code}) に接続中...`;
+      }
+
+      const p = new Peer();
+      peer = p;
+
+      connectTimeoutId = setTimeout(() => {
+        if (!peerConnected && !bcConnected && !silent) {
+          document.getElementById('connectStatus').textContent = '接続タイムアウト：コードとネット接続を確認してください';
+        }
+      }, 10000);
+
+      p.on('open', () => {
+        if (peer !== p) return;
+        const conn = p.connect(PEER_PREFIX + code, { reliable: true });
+        peerConn = conn;
+        conn.on('open', () => {
+          if (peerConn !== conn) return;
+          if (connectTimeoutId) {
+            clearTimeout(connectTimeoutId);
+            connectTimeoutId = null;
+          }
+          peerConnected = true;
+          sendSyncToMonitor();
+          closeConnectModal();
+          render();
+        });
+        conn.on('close', () => {
+          if (peerConn === conn) {
+            peerConn = null;
+            peerConnected = false;
+            render();
+          }
+        });
+        conn.on('error', () => {
+          if (peerConn === conn && !silent) {
+            document.getElementById('connectStatus').textContent = 'モニターへ接続できませんでした';
+          }
+        });
+      });
+
+      p.on('error', (err) => {
+        if (peer !== p) return;
+        if (connectTimeoutId) {
+          clearTimeout(connectTimeoutId);
+          connectTimeoutId = null;
+        }
+        if (!silent && !bcConnected) {
+          document.getElementById('connectStatus').textContent = err && err.type === 'peer-unavailable'
+            ? `コード ${code} のモニターが見つかりません`
+            : `通信エラー: ${(err && err.type) || '接続失敗'}`;
+        }
+        render();
+      });
+
+      render();
+    }
+
+    function render() {
+      const setNum = state.gamesLeft + state.gamesRight + 1;
+      const leftView = getSideView(slotToSide('left'));
+      const rightView = getSideView(slotToSide('right'));
+
+      document.getElementById('tableBadge').textContent = state.tableName;
+      document.getElementById('setIndicator').textContent = `第 ${setNum} セット`;
+
+      document.getElementById('panelLeft').className = `player-panel ${leftView.panelClass} ${leftView.colorClass}`;
+      document.getElementById('panelRight').className = `player-panel ${rightView.panelClass} ${rightView.colorClass}`;
+      document.getElementById('nameLeft').textContent = leftView.name;
+      document.getElementById('nameRight').textContent = rightView.name;
+      document.getElementById('scoreLeft').textContent = leftView.score;
+      document.getElementById('scoreRight').textContent = rightView.score;
+
+      const gamesLeftEl = document.getElementById('gamesLeft');
+      const gamesRightEl = document.getElementById('gamesRight');
+      gamesLeftEl.textContent = leftView.games;
+      gamesLeftEl.className = leftView.gamesClass;
+      gamesRightEl.textContent = rightView.games;
+      gamesRightEl.className = rightView.gamesClass;
+
+      document.getElementById('serveLeft').classList.toggle('active', leftView.isServing);
+      document.getElementById('serveRight').classList.toggle('active', rightView.isServing);
+
+      const bannerEl = document.getElementById('gameBanner');
+      bannerEl.classList.toggle('open', isBannerOpen);
+      if (isBannerOpen) {
+        const l = state.scoreLeft;
+        const r = state.scoreRight;
+        const winnerSide = l > r ? 'left' : 'right';
+        const winnerName = winnerSide === 'left' ? state.leftName : state.rightName;
+        const nextGamesLeft = state.gamesLeft + (winnerSide === 'left' ? 1 : 0);
+        const nextGamesRight = state.gamesRight + (winnerSide === 'right' ? 1 : 0);
+        const isMatchOver = nextGamesLeft >= state.winGames || nextGamesRight >= state.winGames;
+        const visualLeftSide = slotToSide('left');
+        const bannerLeftGames = visualLeftSide === 'left' ? nextGamesLeft : nextGamesRight;
+        const bannerRightGames = visualLeftSide === 'left' ? nextGamesRight : nextGamesLeft;
+
+        document.getElementById('bannerTitle').textContent = isMatchOver
+          ? `試合終了！ 勝者：${winnerName}`
+          : `第${setNum}セット終了（${winnerName}）`;
+
+        const bannerLeftNameEl = document.getElementById('bannerLeftName');
+        const bannerRightNameEl = document.getElementById('bannerRightName');
+        bannerLeftNameEl.textContent = leftView.name;
+        bannerLeftNameEl.className = `banner-player ${leftView.colorClass === 'player-a' ? 'left-color' : 'right-color'}`;
+        bannerRightNameEl.textContent = rightView.name;
+        bannerRightNameEl.className = `banner-player ${rightView.colorClass === 'player-a' ? 'left-color' : 'right-color'}`;
+
+        const bannerLeftGamesEl = document.getElementById('bannerLeftGames');
+        const bannerRightGamesEl = document.getElementById('bannerRightGames');
+        bannerLeftGamesEl.textContent = bannerLeftGames;
+        bannerLeftGamesEl.className = `banner-num ${leftView.gamesClass}`;
+        bannerRightGamesEl.textContent = bannerRightGames;
+        bannerRightGamesEl.className = `banner-num ${rightView.gamesClass}`;
+
+        const historyEl = document.getElementById('bannerHistory');
+        historyEl.innerHTML = '';
+        const allSets = [...(state.setHistory || []), { scoreLeft: l, scoreRight: r }];
+        allSets.forEach((s, idx) => {
+          const sLeft = visualLeftSide === 'left' ? s.scoreLeft : s.scoreRight;
+          const sRight = visualLeftSide === 'left' ? s.scoreRight : s.scoreLeft;
+          const row = document.createElement('div');
+          const isLatest = idx === allSets.length - 1;
+          row.className = `banner-compare-row banner-set-row${isLatest ? ' latest' : ''}`;
+
+          const leftPt = document.createElement('div');
+          leftPt.className = `banner-pt${sLeft > sRight ? ' win' : ''}`;
+          leftPt.textContent = sLeft;
+
+          const midLabel = document.createElement('div');
+          midLabel.className = 'banner-mid-label';
+          midLabel.textContent = `第${idx + 1}セット`;
+
+          const rightPt = document.createElement('div');
+          rightPt.className = `banner-pt${sRight > sLeft ? ' win' : ''}`;
+          rightPt.textContent = sRight;
+
+          row.appendChild(leftPt);
+          row.appendChild(midLabel);
+          row.appendChild(rightPt);
+          historyEl.appendChild(row);
+        });
+
+        document.getElementById('bannerNextBtn').style.display = isMatchOver ? 'none' : 'inline-block';
+      }
+
+      document.getElementById('outputMirrorBtn').classList.toggle('active-toggle', !!state.outputMirror);
+
+      const isRefLinked = peerConnected || bcConnected;
+      const connectBtn = document.getElementById('connectMonitorBtn');
+      connectBtn.classList.toggle('connected-toggle', appMode === 'referee' && isRefLinked);
+      connectBtn.textContent = (appMode === 'referee' && isRefLinked && connectedMonitorCode)
+        ? `連携中 (${connectedMonitorCode})`
+        : 'モニター連携';
+
+      const monitorStatusBtn = document.getElementById('monitorStatusBtn');
+      const isMonLinked = peerConnected || bcConnected;
+      monitorStatusBtn.classList.toggle('connected-toggle', appMode === 'monitor' && isMonLinked);
+      monitorStatusBtn.textContent = isMonLinked
+        ? `接続中 (${monitorCode})`
+        : `待機 (${monitorCode || '----'})`;
+
+      document.getElementById('monitorMirrorBtn').classList.toggle('active-toggle', !!monitorMirror);
+    }
+
+    loadState();
+  </script>
+</body>
+</html>
