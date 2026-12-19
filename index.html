@@ -262,7 +262,13 @@
         <button class="member-btn" onclick="goMembers()">👥 メンバー名簿を編集 (<span id="registeredMemberCount">0</span>名)</button>
         <button class="history-btn" onclick="goPastResults()">🏆 過去の大会結果一覧を見る (<span id="finishedCount">0</span>件)</button>
     </div>
-
+<!-- 進行中の決勝トーナメントへ戻るエリア -->
+<div id="activeKnockoutArea" style="display: none; margin: 20px 0;">
+    <div style="background: #f5eef8; border: 2px solid #8e44ad; border-radius: 8px; padding: 16px;">
+        <h3 style="margin: 0 0 10px 0; color: #6c3483; font-size: 16px;">🏆 開催中の決勝トーナメント</h3>
+        <div id="activeKnockoutList" style="display: flex; flex-direction: column; gap: 10px;"></div>
+    </div>
+</div>
     <!-- 進行中大会の強調ヒーローカード -->
     <div id="resumeCard" class="resume-card" style="display: none;">
         <span class="live-badge">● 現在進行中の大会があります</span>
@@ -439,7 +445,7 @@
             return await fetchJsonSafe('/api/members?t=' + Date.now());
         }
 
-        async function initPageData() {
+async function initPageData() {
             const banner = document.getElementById('loadingBanner');
             try {
                 const [tournaments, members] = await Promise.all([
@@ -450,6 +456,7 @@
                 clubMembers = members;
 
                 renderSavedTournaments();
+                renderActiveKnockouts(cachedTournaments); // ← これを追加
                 renderClubMemberCheckboxes();
                 banner.style.display = 'none';
             } catch (err) {
@@ -803,7 +810,46 @@
                 startBtn.disabled = false;
                 startBtn.textContent = "新しく対戦表を作成して大会を開始";
             }
-        }
+        }// クラウドから取得した大会一覧（list）をもとに、進行中のトーナメントを表示
+function renderActiveKnockouts(list) {
+    const area = document.getElementById('activeKnockoutArea');
+    const container = document.getElementById('activeKnockoutList');
+    if (!area || !container) return;
+
+    // トーナメント開始済みで、まだ優勝者が決まっていない大会を抽出
+    const ongoingKnockouts = (list || [])
+        .filter(t => t && t.knockout && t.knockout.enabled && !t.knockout.champion)
+        .reverse();
+
+    if (ongoingKnockouts.length === 0) {
+        area.style.display = 'none';
+        return;
+    }
+
+    let html = '';
+    ongoingKnockouts.forEach(t => {
+        const playerCount = (t.players || []).length;
+        html += `
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; background: #fff; padding: 12px 14px; border-radius: 6px; border: 1px solid #d2b4de;">
+                <div>
+                    <div style="font-weight: bold; color: #2c3e50;">${escapeHtml(t.name)}</div>
+                    <div style="font-size: 12px; color: #7f8c8d;">参加 ${playerCount}名 ／ 決勝トーナメント進行中（3位決定戦あり）</div>
+                </div>
+                <button onclick="openTournament('${t.id}')" style="background-color: #8e44ad; color: #fff; border: none; padding: 9px 16px; border-radius: 6px; font-weight: bold; cursor: pointer;">
+                    トーナメント画面へ →
+                </button>
+            </div>
+        `;
+    });
+
+    container.innerHTML = html;
+    area.style.display = 'block';
+}
+
+function openTournament(tournamentId) {
+    window.location.href = `tournament.html?id=${encodeURIComponent(tournamentId)}`;
+}
+        
     </script>
 </body>
 </html>
