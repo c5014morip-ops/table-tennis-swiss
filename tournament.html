@@ -220,10 +220,12 @@
             border-radius: 8px;
             border: 2px dashed #d4ac0d;
             background: #fef9e7;
+            color: #2c3e50;
         }
         body.monitor-mode .third-place-box {
             background: #2c2613;
             border-color: #f1c40f;
+            color: #f9e79f;
         }
         .champion-banner {
             margin-top: 16px;
@@ -546,22 +548,35 @@
             buildKnockoutFromFirstRoundPairs(tObj, pairs);
         }
 
+        function isMatchDecided(m) {
+            if (!m) return false;
+            if (m.result === 'p1_win' && m.player1 && m.player2) return true;
+            if (m.result === 'p2_win' && m.player1 && m.player2) return true;
+            if (m.round === 1 && m.result === 'bye_p1' && m.player1 && !m.player2) return true;
+            if (m.round === 1 && m.result === 'bye_p2' && m.player2 && !m.player1) return true;
+            return false;
+        }
+
         function propagateWinnersAndThirdPlace() {
             const rounds = ko.rounds || [];
             for (let r = 0; r < rounds.length; r++) {
                 const rMatches = rounds[r].matches || [];
                 rMatches.forEach(m => {
-                    if (m.player1 && !m.player2) {
+                    // 1回戦のみ、片方がBYE（相手なし）のとき自動進出
+                    if (m.round === 1 && m.player1 && !m.player2) {
                         m.result = 'bye_p1';
                         m.winner = { ...m.player1 };
-                    } else if (!m.player1 && m.player2) {
+                    } else if (m.round === 1 && !m.player1 && m.player2) {
                         m.result = 'bye_p2';
                         m.winner = { ...m.player2 };
-                    } else if (m.result === 'p1_win' && m.player1) {
+                    } else if (m.result === 'p1_win' && m.player1 && m.player2) {
                         m.winner = { ...m.player1 };
-                    } else if (m.result === 'p2_win' && m.player2) {
+                    } else if (m.result === 'p2_win' && m.player1 && m.player2) {
                         m.winner = { ...m.player2 };
-                    } else if (m.result !== 'bye_p1' && m.result !== 'bye_p2') {
+                    } else {
+                        if (m.result === 'bye_p1' || m.result === 'bye_p2') {
+                            m.result = null;
+                        }
                         m.winner = null;
                     }
                 });
@@ -571,8 +586,22 @@
                     for (let m = 0; m < nextMatches.length; m++) {
                         const prevA = rMatches[m * 2];
                         const prevB = rMatches[m * 2 + 1];
-                        nextMatches[m].player1 = prevA && prevA.winner ? { ...prevA.winner } : null;
-                        nextMatches[m].player2 = prevB && prevB.winner ? { ...prevB.winner } : null;
+                        const nextP1 = (prevA && prevA.winner) ? { ...prevA.winner } : null;
+                        const nextP2 = (prevB && prevB.winner) ? { ...prevB.winner } : null;
+
+                        const prevP1Id = nextMatches[m].player1 ? nextMatches[m].player1.id : null;
+                        const prevP2Id = nextMatches[m].player2 ? nextMatches[m].player2.id : null;
+                        const newP1Id = nextP1 ? nextP1.id : null;
+                        const newP2Id = nextP2 ? nextP2.id : null;
+                        if (prevP1Id !== newP1Id || prevP2Id !== newP2Id) {
+                            nextMatches[m].result = null;
+                            nextMatches[m].winner = null;
+                            nextMatches[m].score1 = null;
+                            nextMatches[m].score2 = null;
+                        }
+
+                        nextMatches[m].player1 = nextP1;
+                        nextMatches[m].player2 = nextP2;
                     }
                 }
             }
@@ -586,19 +615,42 @@
                         losers.push({ ...loser });
                     }
                 });
-                ko.thirdPlaceMatch.player1 = losers[0] || null;
-                ko.thirdPlaceMatch.player2 = losers[1] || null;
-                if (ko.thirdPlaceMatch.result === 'p1_win' && ko.thirdPlaceMatch.player1) {
-                    ko.thirdPlaceWinner = { ...ko.thirdPlaceMatch.player1 };
-                } else if (ko.thirdPlaceMatch.result === 'p2_win' && ko.thirdPlaceMatch.player2) {
-                    ko.thirdPlaceWinner = { ...ko.thirdPlaceMatch.player2 };
+                const tm = ko.thirdPlaceMatch;
+                const oldTp1 = tm.player1 ? tm.player1.id : null;
+                const oldTp2 = tm.player2 ? tm.player2.id : null;
+                const newTp1 = losers[0] ? losers[0].id : null;
+                const newTp2 = losers[1] ? losers[1].id : null;
+                if (oldTp1 !== newTp1 || oldTp2 !== newTp2) {
+                    tm.result = null;
+                    tm.winner = null;
+                    tm.score1 = null;
+                    tm.score2 = null;
+                }
+                tm.player1 = losers[0] || null;
+                tm.player2 = losers[1] || null;
+
+                if (tm.player1 && tm.player2 && tm.result === 'p1_win') {
+                    ko.thirdPlaceWinner = { ...tm.player1 };
+                } else if (tm.player1 && tm.player2 && tm.result === 'p2_win') {
+                    ko.thirdPlaceWinner = { ...tm.player2 };
                 } else {
                     ko.thirdPlaceWinner = null;
                 }
             }
 
+            // 決勝は「両者揃って勝敗が確定しているとき」のみ優勝者を設定
             const finalMatch = rounds.length > 0 ? rounds[rounds.length - 1].matches[0] : null;
-            ko.champion = finalMatch && finalMatch.winner ? { ...finalMatch.winner } : null;
+            if (
+                finalMatch &&
+                finalMatch.player1 &&
+                finalMatch.player2 &&
+                (finalMatch.result === 'p1_win' || finalMatch.result === 'p2_win') &&
+                finalMatch.winner
+            ) {
+                ko.champion = { ...finalMatch.winner };
+            } else {
+                ko.champion = null;
+            }
         }
 
         async function loadKnockoutData() {
@@ -615,6 +667,7 @@
             } else {
                 ko = tournament.knockout;
                 propagateWinnersAndThirdPlace();
+                await persistKnockout();
             }
             renderAll();
             document.getElementById('syncBanner').textContent =
@@ -628,6 +681,7 @@
                 if (latest && latest.knockout) {
                     tournament = latest;
                     ko = latest.knockout;
+                    propagateWinnersAndThirdPlace();
                     renderAll();
                 }
             } catch (_) {}
@@ -663,8 +717,9 @@
                 matchesCol.className = 'round-matches-col';
 
                 (rObj.matches || []).forEach((m, mIdx) => {
-                    const p1Win = m.winner && m.player1 && m.winner.id === m.player1.id;
-                    const p2Win = m.winner && m.player2 && m.winner.id === m.player2.id;
+                    const decided = isMatchDecided(m);
+                    const p1Win = decided && m.winner && m.player1 && m.winner.id === m.player1.id;
+                    const p2Win = decided && m.winner && m.player2 && m.winner.id === m.player2.id;
                     const s1 = (m.score1 !== null && m.score1 !== undefined) ? m.score1 : (m.result === 'bye_p1' ? 'BYE' : '');
                     const s2 = (m.score2 !== null && m.score2 !== undefined) ? m.score2 : (m.result === 'bye_p2' ? 'BYE' : '');
 
@@ -739,8 +794,8 @@
                     const matchB = rounds[r].matches[m * 2 + 1];
                     const nextM = nextMatches[m];
 
-                    const strokeA = (matchA && matchA.winner && nextM && nextM.player1 && matchA.winner.id === nextM.player1.id) ? winStroke : defaultStroke;
-                    const strokeB = (matchB && matchB.winner && nextM && nextM.player2 && matchB.winner.id === nextM.player2.id) ? winStroke : defaultStroke;
+                    const strokeA = (isMatchDecided(matchA) && matchA.winner && nextM && nextM.player1 && matchA.winner.id === nextM.player1.id) ? winStroke : defaultStroke;
+                    const strokeB = (isMatchDecided(matchB) && matchB.winner && nextM && nextM.player2 && matchB.winner.id === nextM.player2.id) ? winStroke : defaultStroke;
                     const widthA = strokeA === winStroke ? 3 : 2;
                     const widthB = strokeB === winStroke ? 3 : 2;
 
