@@ -447,6 +447,78 @@
             });
         }
 
+        /**
+         * BYE最小化・シード優先配置の1回戦ペアを生成する
+         * - 枠数は 2^k（2, 4, 8, 16...）とし、BYE総数（bracketSize - count）は数学的最小値
+         * - 上位シード（1位, 2位…）から優先的にBYEを割り当て、1試合にBYEが2つ入らないようにする
+         * - 残りの選手はシード順ブラケットの枠に詰めて対戦させる
+         */
+        function buildBalancedFirstRoundPairs(orderedPlayers) {
+            const count = orderedPlayers.length;
+            if (count === 0) return [];
+            if (count === 1) {
+                return [{ player1: { id: orderedPlayers[0].id, name: orderedPlayers[0].name, seed: 1 }, player2: null }];
+            }
+
+            const bracketSize = getNextPowerOfTwo(count);
+            const byeCount = bracketSize - count;
+            const matchCount = bracketSize / 2;
+
+            const seeded = orderedPlayers.map((p, idx) => ({
+                id: p.id,
+                name: p.name,
+                seed: idx + 1
+            }));
+
+            // 上位シードから byeCount 人をBYE（1回戦不戦勝）として別枠に逃がす
+            const byePlayers = seeded.slice(0, byeCount);
+            const playingPlayers = seeded.slice(byeCount);
+
+            // シード順のブラケット配列を作り、playingPlayers を端から交互に配置
+            const seedOrder = buildSeedOrder(bracketSize);
+            const slotPlayers = new Array(bracketSize).fill(null);
+            let left = 0;
+            let right = playingPlayers.length - 1;
+            const orderedPlaying = [];
+            while (left <= right) {
+                orderedPlaying.push(playingPlayers[left++]);
+                if (left <= right) orderedPlaying.push(playingPlayers[right--]);
+            }
+
+            // 対戦カード単位でペアを作る（playingPlayers 同士を優先的に組む）
+            const pairs = [];
+            let pCursor = 0;
+            let bCursor = 0;
+
+            for (let m = 0; m < matchCount; m++) {
+                const p1 = pCursor < orderedPlaying.length ? orderedPlaying[pCursor++] : null;
+                let p2 = null;
+                if (pCursor < orderedPlaying.length) {
+                    p2 = orderedPlaying[pCursor++];
+                } else if (bCursor < byePlayers.length) {
+                    // 残りがBYE枠なら p1 に上位シードを置き、p2 は null（BYE）
+                    p2 = null;
+                    bCursor++;
+                }
+                pairs.push({ player1: p1, player2: p2 });
+            }
+
+            // 上位シード（byePlayers）を先頭側の試合に割り当て、下位同士の対戦を崩さない
+            const byePairs = byePlayers.map(bp => ({ player1: bp, player2: null }));
+            const playingPairs = pairs.filter(pair => pair.player1 && pair.player2);
+
+            // ブラケットの左右山にBYEを均等分散
+            const finalPairs = [];
+            const half = matchCount / 2;
+            const leftByes = byePairs.slice(0, Math.ceil(byePairs.length / 2));
+            const rightByes = byePairs.slice(Math.ceil(byePairs.length / 2));
+            const leftPlaying = playingPairs.slice(0, Math.max(0, half - leftByes.length));
+            const rightPlaying = playingPairs.slice(Math.max(0, half - leftByes.length));
+
+            finalPairs.push(...leftByes, ...leftPlaying, ...rightByes, ...rightPlaying);
+            return finalPairs.slice(0, matchCount);
+        }
+
         function buildKnockoutFromFirstRoundPairs(tObj, r1Pairs) {
             const bracketSize = r1Pairs.length * 2;
             const totalRounds = Math.log2(bracketSize);
@@ -543,17 +615,7 @@
 
         function createInitialKnockoutFromStandings(tObj) {
             const ordered = getStandingsOrderedPlayers(tObj);
-            const count = ordered.length;
-            const bracketSize = getNextPowerOfTwo(count);
-            const seedOrder = buildSeedOrder(bracketSize);
-            const slots = seedOrder.map(seedNum => seedNum <= count
-                ? { id: ordered[seedNum - 1].id, name: ordered[seedNum - 1].name, seed: seedNum }
-                : null
-            );
-            const pairs = [];
-            for (let i = 0; i < bracketSize; i += 2) {
-                pairs.push({ player1: slots[i], player2: slots[i + 1] });
-            }
+            const pairs = buildBalancedFirstRoundPairs(ordered);
             buildKnockoutFromFirstRoundPairs(tObj, pairs);
         }
 
@@ -740,11 +802,11 @@
                             <span>台 ${m.court || '-'}</span>
                         </div>
                         <div class="bracket-slot ${p1Win ? 'winner' : ''}">
-                            <span>${m.player1 ? `${m.player1.seed ? `<span class="seed-tag">#${m.player1.seed}</span>` : ''}${escapeHtml(m.player1.name)}` : 'BYE / 未定'}</span>
+                            <span>${m.player1 ? `${m.player1.seed ? `<span class="seed-tag">#${m.player1.seed}</span>` : ''}${escapeHtml(m.player1.name)}` : 'BYE / 不戦勝'}</span>
                             <span class="score-badge">${s1}</span>
                         </div>
                         <div class="bracket-slot ${p2Win ? 'winner' : ''}">
-                            <span>${m.player2 ? `${m.player2.seed ? `<span class="seed-tag">#${m.player2.seed}</span>` : ''}${escapeHtml(m.player2.name)}` : 'BYE / 未定'}</span>
+                            <span>${m.player2 ? `${m.player2.seed ? `<span class="seed-tag">#${m.player2.seed}</span>` : ''}${escapeHtml(m.player2.name)}` : 'BYE / 不戦勝'}</span>
                             <span class="score-badge">${s2}</span>
                         </div>
                     `;
