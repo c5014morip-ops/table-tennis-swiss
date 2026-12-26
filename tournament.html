@@ -654,11 +654,12 @@
             const rounds = ko.rounds || [];
             for (let r = 0; r < rounds.length; r++) {
                 const rMatches = rounds[r].matches || [];
+                // 準決勝など r >= 1 でも、片方がBYE（相手なし）で確定している場合は次ラウンドへ進める
                 rMatches.forEach(m => {
-                    if (m.round === 1 && m.player1 && !m.player2) {
+                    if (m.player1 && !m.player2) {
                         m.result = 'bye_p1';
                         m.winner = { ...m.player1 };
-                    } else if (m.round === 1 && !m.player1 && m.player2) {
+                    } else if (!m.player1 && m.player2) {
                         m.result = 'bye_p2';
                         m.winner = { ...m.player2 };
                     } else if (m.result === 'p1_win' && m.player1 && m.player2) {
@@ -666,9 +667,6 @@
                     } else if (m.result === 'p2_win' && m.player1 && m.player2) {
                         m.winner = { ...m.player2 };
                     } else {
-                        if (m.result === 'bye_p1' || m.result === 'bye_p2') {
-                            m.result = null;
-                        }
                         m.winner = null;
                     }
                 });
