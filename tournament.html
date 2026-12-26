@@ -447,12 +447,6 @@
             });
         }
 
-        /**
-         * BYE最小化・シード優先配置の1回戦ペアを生成する
-         * - 枠数は 2^k（2, 4, 8, 16...）とし、BYE総数（bracketSize - count）は数学的最小値
-         * - 上位シード（1位, 2位…）から優先的にBYEを割り当て、1試合にBYEが2つ入らないようにする
-         * - 残りの選手はシード順ブラケットの枠に詰めて対戦させる
-         */
         function buildBalancedFirstRoundPairs(orderedPlayers) {
             const count = orderedPlayers.length;
             if (count === 0) return [];
@@ -470,13 +464,9 @@
                 seed: idx + 1
             }));
 
-            // 上位シードから byeCount 人をBYE（1回戦不戦勝）として別枠に逃がす
             const byePlayers = seeded.slice(0, byeCount);
             const playingPlayers = seeded.slice(byeCount);
 
-            // シード順のブラケット配列を作り、playingPlayers を端から交互に配置
-            const seedOrder = buildSeedOrder(bracketSize);
-            const slotPlayers = new Array(bracketSize).fill(null);
             let left = 0;
             let right = playingPlayers.length - 1;
             const orderedPlaying = [];
@@ -485,7 +475,6 @@
                 if (left <= right) orderedPlaying.push(playingPlayers[right--]);
             }
 
-            // 対戦カード単位でペアを作る（playingPlayers 同士を優先的に組む）
             const pairs = [];
             let pCursor = 0;
             let bCursor = 0;
@@ -496,18 +485,15 @@
                 if (pCursor < orderedPlaying.length) {
                     p2 = orderedPlaying[pCursor++];
                 } else if (bCursor < byePlayers.length) {
-                    // 残りがBYE枠なら p1 に上位シードを置き、p2 は null（BYE）
                     p2 = null;
                     bCursor++;
                 }
                 pairs.push({ player1: p1, player2: p2 });
             }
 
-            // 上位シード（byePlayers）を先頭側の試合に割り当て、下位同士の対戦を崩さない
             const byePairs = byePlayers.map(bp => ({ player1: bp, player2: null }));
             const playingPairs = pairs.filter(pair => pair.player1 && pair.player2);
 
-            // ブラケットの左右山にBYEを均等分散
             const finalPairs = [];
             const half = matchCount / 2;
             const leftByes = byePairs.slice(0, Math.ceil(byePairs.length / 2));
@@ -520,7 +506,6 @@
         }
 
         function buildKnockoutFromFirstRoundPairs(tObj, rawPairs) {
-            // 両方とも BYE（誰もいない対戦カード）を除外
             const r1Pairs = (rawPairs || []).filter(pair => pair && (pair.player1 || pair.player2));
             if (r1Pairs.length === 0) {
                 ko = {
@@ -536,7 +521,6 @@
                 return;
             }
 
-            // 残ったカード数から安全なトーナメントサイズ（2の累乗）を算出
             const bracketSize = getNextPowerOfTwo(r1Pairs.length * 2);
             const totalRounds = Math.log2(bracketSize);
             const courtCount = tObj.courtCount || 3;
@@ -584,14 +568,13 @@
                 for (let m = 0; m < matchCount; m++) {
                     const prevA = prevMatches[m * 2];
                     const prevB = prevMatches[m * 2 + 1];
-                    // 前のラウンドの試合が両方とも存在しない場合は作らない
-                    if (!prevA && !prevB) continue;
+                    if (!prevA && !prevB && r < totalRounds) continue;
 
                     matches.push({
                         matchId: `R${r}-M${m + 1}`,
                         round: r,
                         matchIndex: m,
-                        label: `${roundTitle} ${m + 1}`,
+                        label: matchCount === 1 ? '決勝' : `${roundTitle} ${m + 1}`,
                         player1: prevA && prevA.winner ? { ...prevA.winner } : null,
                         player2: prevB && prevB.winner ? { ...prevB.winner } : null,
                         score1: null,
@@ -603,7 +586,7 @@
                     });
                 }
                 if (matches.length > 0) {
-                    rounds.push({ round: r, title: roundTitle, matches });
+                    rounds.push({ round: r, title: matchCount === 1 ? '決勝' : roundTitle, matches });
                 }
             }
 
@@ -634,7 +617,7 @@
             };
             propagateWinnersAndThirdPlace();
         }
-        
+
         function createInitialKnockoutFromStandings(tObj) {
             const ordered = getStandingsOrderedPlayers(tObj);
             const pairs = buildBalancedFirstRoundPairs(ordered);
@@ -645,21 +628,23 @@
             if (!m) return false;
             if (m.result === 'p1_win' && m.player1 && m.player2) return true;
             if (m.result === 'p2_win' && m.player1 && m.player2) return true;
-            if (m.round === 1 && m.result === 'bye_p1' && m.player1 && !m.player2) return true;
-            if (m.round === 1 && m.result === 'bye_p2' && m.player2 && !m.player1) return true;
+            if (m.result === 'bye_p1' && m.player1 && !m.player2) return true;
+            if (m.result === 'bye_p2' && m.player2 && !m.player1) return true;
             return false;
         }
 
         function propagateWinnersAndThirdPlace() {
             const rounds = ko.rounds || [];
+            const isFinalRoundIndex = rIdx => rIdx === rounds.length - 1 && rounds.length >= 2;
+
             for (let r = 0; r < rounds.length; r++) {
                 const rMatches = rounds[r].matches || [];
-                // 準決勝など r >= 1 でも、片方がBYE（相手なし）で確定している場合は次ラウンドへ進める
                 rMatches.forEach(m => {
-                    if (m.player1 && !m.player2) {
+                    // 決勝ラウンドはBYEで自動優勝させない（両者揃ってスコア確定のみ）
+                    if (!isFinalRoundIndex(r) && m.player1 && !m.player2) {
                         m.result = 'bye_p1';
                         m.winner = { ...m.player1 };
-                    } else if (!m.player1 && m.player2) {
+                    } else if (!isFinalRoundIndex(r) && !m.player1 && m.player2) {
                         m.result = 'bye_p2';
                         m.winner = { ...m.player2 };
                     } else if (m.result === 'p1_win' && m.player1 && m.player2) {
@@ -667,6 +652,9 @@
                     } else if (m.result === 'p2_win' && m.player1 && m.player2) {
                         m.winner = { ...m.player2 };
                     } else {
+                        if (m.result === 'bye_p1' || m.result === 'bye_p2') {
+                            m.result = null;
+                        }
                         m.winner = null;
                     }
                 });
@@ -696,12 +684,37 @@
                 }
             }
 
+            // 最終ラウンド（決勝）が存在する場合の安全補正
+            if (rounds.length >= 2) {
+                const semi = rounds[rounds.length - 2].matches || [];
+                const finalRound = rounds[rounds.length - 1];
+                if (finalRound && Array.isArray(finalRound.matches) && finalRound.matches.length === 1) {
+                    const fm = finalRound.matches[0];
+                    const w0 = semi[0] && semi[0].winner ? { ...semi[0].winner } : null;
+                    const w1 = semi[1] && semi[1].winner ? { ...semi[1].winner } : null;
+                    if (w0 && (!fm.player1 || String(fm.player1.id) !== String(w0.id))) {
+                        fm.player1 = w0;
+                        fm.result = null;
+                        fm.winner = null;
+                        fm.score1 = null;
+                        fm.score2 = null;
+                    }
+                    if (w1 && (!fm.player2 || String(fm.player2.id) !== String(w1.id))) {
+                        fm.player2 = w1;
+                        fm.result = null;
+                        fm.winner = null;
+                        fm.score1 = null;
+                        fm.score2 = null;
+                    }
+                }
+            }
+
             if (ko.hasThirdPlace && ko.thirdPlaceMatch && rounds.length >= 2) {
                 const semiRound = rounds[rounds.length - 2].matches || [];
                 const losers = [];
                 semiRound.forEach(m => {
                     if (m.winner && m.player1 && m.player2) {
-                        const loser = m.winner.id === m.player1.id ? m.player2 : m.player1;
+                        const loser = String(m.winner.id) === String(m.player1.id) ? m.player2 : m.player1;
                         losers.push({ ...loser });
                     }
                 });
@@ -710,7 +723,7 @@
                 const oldTp2 = tm.player2 ? tm.player2.id : null;
                 const newTp1 = losers[0] ? losers[0].id : null;
                 const newTp2 = losers[1] ? losers[1].id : null;
-                if (oldTp1 !== newTp1 || oldTp2 !== newTp2) {
+                if (String(oldTp1) !== String(newTp1) || String(oldTp2) !== String(newTp2)) {
                     tm.result = null;
                     tm.winner = null;
                     tm.score1 = null;
@@ -807,8 +820,8 @@
 
                 (rObj.matches || []).forEach((m, mIdx) => {
                     const decided = isMatchDecided(m);
-                    const p1Win = decided && m.winner && m.player1 && m.winner.id === m.player1.id;
-                    const p2Win = decided && m.winner && m.player2 && m.winner.id === m.player2.id;
+                    const p1Win = decided && m.winner && m.player1 && String(m.winner.id) === String(m.player1.id);
+                    const p2Win = decided && m.winner && m.player2 && String(m.winner.id) === String(m.player2.id);
                     const s1 = (m.score1 !== null && m.score1 !== undefined) ? m.score1 : (m.result === 'bye_p1' ? 'BYE' : '');
                     const s2 = (m.score2 !== null && m.score2 !== undefined) ? m.score2 : (m.result === 'bye_p2' ? 'BYE' : '');
 
@@ -822,11 +835,11 @@
                             <span>台 ${m.court || '-'}</span>
                         </div>
                         <div class="bracket-slot ${p1Win ? 'winner' : ''}">
-                            <span>${m.player1 ? `${m.player1.seed ? `<span class="seed-tag">#${m.player1.seed}</span>` : ''}${escapeHtml(m.player1.name)}` : 'BYE / 不戦勝'}</span>
+                            <span>${m.player1 ? `${m.player1.seed ? `<span class="seed-tag">#${m.player1.seed}</span>` : ''}${escapeHtml(m.player1.name)}` : 'BYE / 未定'}</span>
                             <span class="score-badge">${s1}</span>
                         </div>
                         <div class="bracket-slot ${p2Win ? 'winner' : ''}">
-                            <span>${m.player2 ? `${m.player2.seed ? `<span class="seed-tag">#${m.player2.seed}</span>` : ''}${escapeHtml(m.player2.name)}` : 'BYE / 不戦勝'}</span>
+                            <span>${m.player2 ? `${m.player2.seed ? `<span class="seed-tag">#${m.player2.seed}</span>` : ''}${escapeHtml(m.player2.name)}` : 'BYE / 未定'}</span>
                             <span class="score-badge">${s2}</span>
                         </div>
                     `;
@@ -859,7 +872,7 @@
             let paths = '';
             const rounds = ko.rounds;
 
-for (let r = 0; r < rounds.length - 1; r++) {
+            for (let r = 0; r < rounds.length - 1; r++) {
                 const nextMatches = rounds[r + 1].matches || [];
                 for (let m = 0; m < nextMatches.length; m++) {
                     const nextCard = grid.querySelector(`.bracket-match[data-round-index="${r + 1}"][data-match-index="${m}"]`);
@@ -878,7 +891,7 @@ for (let r = 0; r < rounds.length - 1; r++) {
                         const midX = startX + (nRect.left - aRect.right) / 2;
                         const yA = aRect.top + aRect.height / 2 - stageRect.top;
                         const matchA = rounds[r].matches[m * 2];
-                        const strokeA = (isMatchDecided(matchA) && matchA.winner && nextM && nextM.player1 && matchA.winner.id === nextM.player1.id) ? winStroke : defaultStroke;
+                        const strokeA = (isMatchDecided(matchA) && matchA.winner && nextM && nextM.player1 && String(matchA.winner.id) === String(nextM.player1.id)) ? winStroke : defaultStroke;
                         const widthA = strokeA === winStroke ? 3 : 2;
                         paths += `<path d="M ${startX} ${yA} H ${midX} V ${yNext} H ${endX}" fill="none" stroke="${strokeA}" stroke-width="${widthA}" stroke-linecap="round" stroke-linejoin="round" />`;
                     }
@@ -889,7 +902,7 @@ for (let r = 0; r < rounds.length - 1; r++) {
                         const midX = startX + (nRect.left - bRect.right) / 2;
                         const yB = bRect.top + bRect.height / 2 - stageRect.top;
                         const matchB = rounds[r].matches[m * 2 + 1];
-                        const strokeB = (isMatchDecided(matchB) && matchB.winner && nextM && nextM.player2 && matchB.winner.id === nextM.player2.id) ? winStroke : defaultStroke;
+                        const strokeB = (isMatchDecided(matchB) && matchB.winner && nextM && nextM.player2 && String(matchB.winner.id) === String(nextM.player2.id)) ? winStroke : defaultStroke;
                         const widthB = strokeB === winStroke ? 3 : 2;
                         paths += `<path d="M ${startX} ${yB} H ${midX} V ${yNext} H ${endX}" fill="none" stroke="${strokeB}" stroke-width="${widthB}" stroke-linecap="round" stroke-linejoin="round" />`;
                     }
