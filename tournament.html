@@ -519,8 +519,25 @@
             return finalPairs.slice(0, matchCount);
         }
 
-        function buildKnockoutFromFirstRoundPairs(tObj, r1Pairs) {
-            const bracketSize = r1Pairs.length * 2;
+        function buildKnockoutFromFirstRoundPairs(tObj, rawPairs) {
+            // 両方とも BYE（誰もいない対戦カード）を除外
+            const r1Pairs = (rawPairs || []).filter(pair => pair && (pair.player1 || pair.player2));
+            if (r1Pairs.length === 0) {
+                ko = {
+                    enabled: true,
+                    hasThirdPlace: true,
+                    bracketSize: 2,
+                    totalRounds: 1,
+                    rounds: [],
+                    thirdPlaceMatch: null,
+                    champion: null,
+                    thirdPlaceWinner: null
+                };
+                return;
+            }
+
+            // 残ったカード数から安全なトーナメントサイズ（2の累乗）を算出
+            const bracketSize = getNextPowerOfTwo(r1Pairs.length * 2);
             const totalRounds = Math.log2(bracketSize);
             const courtCount = tObj.courtCount || 3;
             const rounds = [];
@@ -567,6 +584,9 @@
                 for (let m = 0; m < matchCount; m++) {
                     const prevA = prevMatches[m * 2];
                     const prevB = prevMatches[m * 2 + 1];
+                    // 前のラウンドの試合が両方とも存在しない場合は作らない
+                    if (!prevA && !prevB) continue;
+
                     matches.push({
                         matchId: `R${r}-M${m + 1}`,
                         round: r,
@@ -582,7 +602,9 @@
                         court: (m % courtCount) + 1
                     });
                 }
-                rounds.push({ round: r, title: roundTitle, matches });
+                if (matches.length > 0) {
+                    rounds.push({ round: r, title: roundTitle, matches });
+                }
             }
 
             const thirdPlaceMatch = totalRounds >= 2 ? {
@@ -604,7 +626,7 @@
                 enabled: true,
                 hasThirdPlace: true,
                 bracketSize,
-                totalRounds,
+                totalRounds: rounds.length,
                 rounds,
                 thirdPlaceMatch,
                 champion: null,
@@ -612,7 +634,7 @@
             };
             propagateWinnersAndThirdPlace();
         }
-
+        
         function createInitialKnockoutFromStandings(tObj) {
             const ordered = getStandingsOrderedPlayers(tObj);
             const pairs = buildBalancedFirstRoundPairs(ordered);
@@ -839,37 +861,40 @@
             let paths = '';
             const rounds = ko.rounds;
 
-            for (let r = 0; r < rounds.length - 1; r++) {
+for (let r = 0; r < rounds.length - 1; r++) {
                 const nextMatches = rounds[r + 1].matches || [];
                 for (let m = 0; m < nextMatches.length; m++) {
                     const nextCard = grid.querySelector(`.bracket-match[data-round-index="${r + 1}"][data-match-index="${m}"]`);
                     const prevA = grid.querySelector(`.bracket-match[data-round-index="${r}"][data-match-index="${m * 2}"]`);
                     const prevB = grid.querySelector(`.bracket-match[data-round-index="${r}"][data-match-index="${m * 2 + 1}"]`);
-                    if (!nextCard || !prevA || !prevB) continue;
+                    if (!nextCard || (!prevA && !prevB)) continue;
 
                     const nRect = nextCard.getBoundingClientRect();
-                    const aRect = prevA.getBoundingClientRect();
-                    const bRect = prevB.getBoundingClientRect();
-
-                    const startX = aRect.right - stageRect.left;
-                    const midX = startX + (nRect.left - aRect.right) / 2;
+                    const nextM = nextMatches[m];
+                    const yNext = nRect.top + nRect.height / 2 - stageRect.top;
                     const endX = nRect.left - stageRect.left;
 
-                    const yA = aRect.top + aRect.height / 2 - stageRect.top;
-                    const yB = bRect.top + bRect.height / 2 - stageRect.top;
-                    const yNext = nRect.top + nRect.height / 2 - stageRect.top;
+                    if (prevA) {
+                        const aRect = prevA.getBoundingClientRect();
+                        const startX = aRect.right - stageRect.left;
+                        const midX = startX + (nRect.left - aRect.right) / 2;
+                        const yA = aRect.top + aRect.height / 2 - stageRect.top;
+                        const matchA = rounds[r].matches[m * 2];
+                        const strokeA = (isMatchDecided(matchA) && matchA.winner && nextM && nextM.player1 && matchA.winner.id === nextM.player1.id) ? winStroke : defaultStroke;
+                        const widthA = strokeA === winStroke ? 3 : 2;
+                        paths += `<path d="M ${startX} ${yA} H ${midX} V ${yNext} H ${endX}" fill="none" stroke="${strokeA}" stroke-width="${widthA}" stroke-linecap="round" stroke-linejoin="round" />`;
+                    }
 
-                    const matchA = rounds[r].matches[m * 2];
-                    const matchB = rounds[r].matches[m * 2 + 1];
-                    const nextM = nextMatches[m];
-
-                    const strokeA = (isMatchDecided(matchA) && matchA.winner && nextM && nextM.player1 && matchA.winner.id === nextM.player1.id) ? winStroke : defaultStroke;
-                    const strokeB = (isMatchDecided(matchB) && matchB.winner && nextM && nextM.player2 && matchB.winner.id === nextM.player2.id) ? winStroke : defaultStroke;
-                    const widthA = strokeA === winStroke ? 3 : 2;
-                    const widthB = strokeB === winStroke ? 3 : 2;
-
-                    paths += `<path d="M ${startX} ${yA} H ${midX} V ${yNext} H ${endX}" fill="none" stroke="${strokeA}" stroke-width="${widthA}" stroke-linecap="round" stroke-linejoin="round" />`;
-                    paths += `<path d="M ${startX} ${yB} H ${midX} V ${yNext} H ${endX}" fill="none" stroke="${strokeB}" stroke-width="${widthB}" stroke-linecap="round" stroke-linejoin="round" />`;
+                    if (prevB) {
+                        const bRect = prevB.getBoundingClientRect();
+                        const startX = bRect.right - stageRect.left;
+                        const midX = startX + (nRect.left - bRect.right) / 2;
+                        const yB = bRect.top + bRect.height / 2 - stageRect.top;
+                        const matchB = rounds[r].matches[m * 2 + 1];
+                        const strokeB = (isMatchDecided(matchB) && matchB.winner && nextM && nextM.player2 && matchB.winner.id === nextM.player2.id) ? winStroke : defaultStroke;
+                        const widthB = strokeB === winStroke ? 3 : 2;
+                        paths += `<path d="M ${startX} ${yB} H ${midX} V ${yNext} H ${endX}" fill="none" stroke="${strokeB}" stroke-width="${widthB}" stroke-linecap="round" stroke-linejoin="round" />`;
+                    }
                 }
             }
 
